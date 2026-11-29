@@ -22,6 +22,8 @@ import { createStatusRecovery } from "./lib/status-recovery.js";
 const logger = pino({ level: process.env.LOG_LEVEL || "silent" });
 const authDir = "./auth_info";
 const messageCache = new PersistentMessageCache({ file: "./data/message-cache.bin", maxEntries: 2000, ttlMs: 24 * 60 * 60 * 1000 });
+// Persist outgoing messages so WhatsApp retry receipts can request the original payload.
+const retryMessageCache = new PersistentMessageCache({ file: "./data/outgoing-retry-cache.bin", maxEntries: 1500, ttlMs: 48 * 60 * 60 * 1000 });
 const statusRecovery = createStatusRecovery();
 let config;
 let plugins;
@@ -102,6 +104,7 @@ async function startBot(authState = null) {
       creds: state.creds,
       keys: makeCacheableSignalKeyStore(state.keys, logger)
     },
+    getMessage: async key => retryMessageCache.get(key.remoteJid + ":" + key.id)?.message,
     browser: ["Mac OS", "Safari", "10.15.7"],
     logger,
     printQRInTerminal: false,
@@ -111,6 +114,19 @@ async function startBot(authState = null) {
     defaultQueryTimeoutMs: 60_000,
     keepAliveIntervalMs: 25_000
   });
+  // Cache each successfully sent payload for Baileys Signal retry requests.
+  const sendMessage = sock.sendMessage.bind(sock);
+  sock.sendMessage = async (jid, content, options) => {
+    const sent = await sendMessage(jid, content, options);
+    try {
+      if (sent?.key?.remoteJid && sent?.key?.id && sent?.message) {
+        retryMessageCache.set(sent.key.remoteJid + ":" + sent.key.id, sent);
+      }
+    } catch (error) {
+      logger.warn({ error: error?.message }, "Outgoing retry message could not be cached");
+    }
+    return sent;
+  };
   await plugins?.onConnection?.(sock, config);
 
   sock.ev.on("creds.update", saveCreds);
