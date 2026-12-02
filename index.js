@@ -7,7 +7,8 @@ import makeWASocket, {
   Browsers,
   downloadContentFromMessage,
   normalizeMessageContent,
-  WAMessageStubType
+  WAMessageStubType,
+  fetchLatestWaWebVersion
 } from "@whiskeysockets/baileys";
 import { Boom } from "@hapi/boom";
 import pino from "pino";
@@ -132,7 +133,12 @@ async function requestPairingCode(sock, state, generation) {
 async function startBot(authState = null) {
   const generation = ++socketGeneration;
   const { state, saveCreds } = authState || await useMultiFileAuthState(authDir);
+  const waVersionResult = await fetchLatestWaWebVersion();
+  if (!waVersionResult?.isLatest || !Array.isArray(waVersionResult.version) || waVersionResult.version.length !== 3) {
+    throw new Error("Could not resolve current WhatsApp Web version; refusing stale bundled version.");
+  }
   const sock = makeWASocket({
+    version: waVersionResult.version,
     auth: {
       creds: state.creds,
       keys: makeCacheableSignalKeyStore(state.keys, logger)
