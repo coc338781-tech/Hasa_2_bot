@@ -1,4 +1,4 @@
 {
-  "action": "inspect-index-diff",
-  "request_id": "hasa-local-index-diff-20261202-c1"
+  "action": "patch-reconnect-deploy-guard",
+  "request_id": "hasa-reconnect-guard-patch-20261202-d1"
 }
