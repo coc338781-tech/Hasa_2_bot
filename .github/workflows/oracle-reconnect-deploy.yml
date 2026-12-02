@@ -38,9 +38,9 @@ jobs:
           test -n "$SSH_KNOWN_HOSTS"
           echo "REQUEST_ID=$REQUEST_ID" >> "$GITHUB_ENV"
           install -m 700 -d ~/.ssh
-          printf '%s\\n' "$SSH_PRIVATE_KEY" > ~/.ssh/oracle_key
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/oracle_key
           chmod 600 ~/.ssh/oracle_key
-          printf '%s\\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
 
       - name: Verify, back up, deploy, and restart Oracle hasa2
@@ -63,15 +63,15 @@ jobs:
           OTHER_CHANGES="$(git status --porcelain --untracked-files=no | awk '$2 != "plugins/ai.js" && $2 != "index.js" {print}')"
           if [ -n "$OTHER_CHANGES" ]; then
             echo "STOP: unexpected tracked production changes; preserving them."
-            printf '%s\\n' "$OTHER_CHANGES"
+            printf '%s\n' "$OTHER_CHANGES"
             exit 3
           fi
 
           UNTRACKED="$(git ls-files --others --exclude-standard)"
-          UNEXPECTED="$(printf '%s\\n' "$UNTRACKED" | grep -Ev '^(bot_logo[.]jpg|package-lock[.]json|plugins/ai[.]js[.]backup-[0-9]{8}-[0-9]{6})$' || true)"
+          UNEXPECTED="$(printf '%s\n' "$UNTRACKED" | grep -Ev '^(bot_logo[.]jpg|package-lock[.]json|plugins/ai[.]js[.]backup-[0-9]{8}-[0-9]{6})$' || true)"
           if [ -n "$UNEXPECTED" ]; then
             echo "STOP: unexpected untracked files; preserving them."
-            printf '%s\\n' "$UNEXPECTED"
+            printf '%s\n' "$UNEXPECTED"
             exit 4
           fi
 
