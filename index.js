@@ -32,6 +32,7 @@ let socketGeneration = 0;
 let reconnectTimer;
 let reconnectAttempts = 0;
 let reconnectScheduled = false;
+let stableConnectionTimer;
 let shuttingDown = false;
 let pairingRequestedFor = -1;
 let pairingIssued = false;
@@ -58,7 +59,7 @@ function isTerminalWhatsAppDisconnect(code, error) {
 function scheduleReconnect(generation, reason) {
   if (shuttingDown || generation !== socketGeneration || reconnectScheduled) return;
   reconnectScheduled = true;
-  const delay = Math.min(60_000, (pairingIssued ? 10_000 : 3_000) * (2 ** Math.min(reconnectAttempts++, 4)));
+  const delay = Math.min(120_000, (pairingIssued ? 10_000 : 5_000) * (2 ** Math.min(reconnectAttempts++, 5)));
   console.log("Reconnecting in " + Math.round(delay / 1000) + " seconds...");
   reconnectTimer = setTimeout(async () => {
     reconnectScheduled = false;
@@ -175,9 +176,17 @@ async function startBot(authState = null) {
       void requestPairingCode(sock, state, generation);
     }
     if (connection === "open") {
-      reconnectAttempts = 0;
       reconnectScheduled = false;
       clearTimeout(reconnectTimer);
+      clearTimeout(stableConnectionTimer);
+      // Do not reset backoff on a brief open/close flap. Reset only after
+      // the socket has stayed connected for a full minute.
+      stableConnectionTimer = setTimeout(() => {
+        if (generation === socketGeneration) {
+          reconnectAttempts = 0;
+          console.log("WhatsApp connection stable; reconnect backoff reset.");
+        }
+      }, 60_000);
       console.log("✅ Hasa_2_bot connected. Pairing-code login only.");
       if (config.autoStatusSeen) void statusRecovery.flush(sock);
       void plugins.onConnection?.(sock, config).catch(error => console.error("Plugin connection hook failed:", error.message));
@@ -191,6 +200,7 @@ async function startBot(authState = null) {
       }
     }
     if (connection === "close") {
+      clearTimeout(stableConnectionTimer);
       const disconnectError = lastDisconnect?.error;
       const code = disconnectError?.output?.statusCode ??
         disconnectError?.statusCode ??
