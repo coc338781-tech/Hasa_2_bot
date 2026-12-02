@@ -1,0 +1,170 @@
+name: Oracle WhatsApp Reconnect Fix Deploy
+
+on:
+  push:
+    branches:
+      - assistant-workflow
+    paths:
+      - '.github/oracle-control/reconnect-deploy.json'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hasa2-oracle-reconnect-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout deployment request
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Prepare SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.ORACLE_SSH_PRIVATE_KEY }}
+          SSH_HOST: ${{ secrets.ORACLE_SSH_HOST }}
+          SSH_USER: ${{ secrets.ORACLE_SSH_USER }}
+          SSH_KNOWN_HOSTS: ${{ secrets.ORACLE_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          REQUEST_ID="$(jq -r '.request_id // empty' .github/oracle-control/reconnect-deploy.json)"
+          [[ "$REQUEST_ID" =~ ^[A-Za-z0-9-]{1,64}$ ]]
+          test -n "$SSH_PRIVATE_KEY"
+          test -n "$SSH_HOST"
+          test -n "$SSH_USER"
+          test -n "$SSH_KNOWN_HOSTS"
+          echo "REQUEST_ID=$REQUEST_ID" >> "$GITHUB_ENV"
+          install -m 700 -d ~/.ssh
+          printf '%s\\n' "$SSH_PRIVATE_KEY" > ~/.ssh/oracle_key
+          chmod 600 ~/.ssh/oracle_key
+          printf '%s\\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Verify, back up, deploy, and restart Oracle hasa2
+        env:
+          SSH_HOST: ${{ secrets.ORACLE_SSH_HOST }}
+          SSH_USER: ${{ secrets.ORACLE_SSH_USER }}
+        run: |
+          set -euo pipefail
+          ssh -i ~/.ssh/oracle_key -o BatchMode=yes -o ConnectTimeout=25 -o ServerAliveInterval=15 -o ServerAliveCountMax=2 "$SSH_USER@$SSH_HOST" "bash -s -- '$REQUEST_ID'" <<'REMOTE'
+          set -Eeuo pipefail
+          REQUEST_ID="$1"
+          APP=/home/opc/Hasa_2_bot
+          BACKUPS=/home/opc/hasa-deploy-backups
+          cd "$APP"
+
+          echo "Request: $REQUEST_ID"
+          echo "Production commit before: $(git rev-parse --short HEAD)"
+          [ "$(git branch --show-current)" = "assistant-workflow" ] || { echo "STOP: unexpected production branch."; exit 2; }
+
+          OTHER_CHANGES="$(git status --porcelain --untracked-files=no | awk '$2 != "plugins/ai.js" && $2 != "index.js" {print}')"
+          if [ -n "$OTHER_CHANGES" ]; then
+            echo "STOP: unexpected tracked production changes; preserving them."
+            printf '%s\\n' "$OTHER_CHANGES"
+            exit 3
+          fi
+
+          UNTRACKED="$(git ls-files --others --exclude-standard)"
+          UNEXPECTED="$(printf '%s\\n' "$UNTRACKED" | grep -Ev '^(bot_logo[.]jpg|package-lock[.]json|plugins/ai[.]js[.]backup-[0-9]{8}-[0-9]{6})$' || true)"
+          if [ -n "$UNEXPECTED" ]; then
+            echo "STOP: unexpected untracked files; preserving them."
+            printf '%s\\n' "$UNEXPECTED"
+            exit 4
+          fi
+
+          mkdir -p "$BACKUPS"
+          chmod 700 "$BACKUPS"
+          OLD_SHA="$(git rev-parse HEAD)"
+          LOCAL_INDEX_BACKUP=""
+          LOCAL_AI_BACKUP=""
+          if ! git diff --quiet HEAD -- index.js; then
+            LOCAL_INDEX_BACKUP="$BACKUPS/local-index-before-reconnect-$REQUEST_ID.js"
+            cp -p "$APP/index.js" "$LOCAL_INDEX_BACKUP"
+            chmod 600 "$LOCAL_INDEX_BACKUP"
+            echo "Backed up local index.js change."
+          fi
+          if ! git diff --quiet HEAD -- plugins/ai.js; then
+            LOCAL_AI_BACKUP="$BACKUPS/local-ai-before-reconnect-$REQUEST_ID.js"
+            cp -p "$APP/plugins/ai.js" "$LOCAL_AI_BACKUP"
+            chmod 600 "$LOCAL_AI_BACKUP"
+            echo "Backed up local AI implementation."
+          fi
+
+          git fetch origin assistant-workflow
+          NEW_SHA="$(git rev-parse origin/assistant-workflow)"
+          if [ "$OLD_SHA" = "$NEW_SHA" ]; then
+            echo "STOP: production branch already matches the incoming commit; local changes were not deployed."
+            exit 5
+          fi
+          if ! git diff --quiet "$OLD_SHA" "$NEW_SHA" -- plugins/ai.js; then
+            echo "STOP: remote AI implementation differs; refusing to overwrite local production AI."
+            exit 6
+          fi
+
+          if [ -n "$LOCAL_INDEX_BACKUP" ]; then
+            TARGET_INDEX="$(git show "$NEW_SHA:index.js")"
+            for marker in "fetchLatestWaWebVersion" "Could not resolve current WhatsApp Web version" "isTerminalWhatsAppDisconnect"; do
+              grep -Fq "$marker" "$LOCAL_INDEX_BACKUP" || { echo "STOP: inspected local index.js marker missing: $marker"; exit 7; }
+              printf '%s' "$TARGET_INDEX" | grep -Fq "$marker" || { echo "STOP: incoming source does not include local index.js marker: $marker"; exit 8; }
+            done
+            echo "Verified local WhatsApp version-negotiation and reconnect changes are merged into the incoming source."
+          fi
+
+          if ! git bundle create "$BACKUPS/pre-reconnect-$OLD_SHA.bundle" --all; then
+            rm -f "$BACKUPS/pre-reconnect-$OLD_SHA.bundle"
+            git archive --format=tar "$OLD_SHA" | gzip -c > "$BACKUPS/pre-reconnect-$OLD_SHA.tar.gz"
+          fi
+
+          rollback() {
+            code=$?
+            trap - ERR
+            echo "Deployment validation failed; restoring previous production code."
+            git reset --hard "$OLD_SHA" || true
+            if [ -n "$LOCAL_INDEX_BACKUP" ] && [ -f "$LOCAL_INDEX_BACKUP" ]; then
+              cp -p "$LOCAL_INDEX_BACKUP" "$APP/index.js"
+            fi
+            if [ -n "$LOCAL_AI_BACKUP" ] && [ -f "$LOCAL_AI_BACKUP" ]; then
+              cp -p "$LOCAL_AI_BACKUP" "$APP/plugins/ai.js"
+            fi
+            npm install --no-audit --no-fund --no-package-lock || true
+            pm2 restart hasa2 --update-env || true
+            exit "$code"
+          }
+          trap rollback ERR
+
+          git reset --hard "$NEW_SHA"
+          if [ -n "$LOCAL_AI_BACKUP" ]; then
+            cp -p "$LOCAL_AI_BACKUP" "$APP/plugins/ai.js"
+            echo "Restored local AI implementation."
+          fi
+
+          npm install --no-audit --no-fund --no-package-lock
+          npm run check
+          npm run test:decrypt-retry
+          npm run test:system-info
+          node --check index.js
+
+          OUT_LOG="$HOME/.pm2/logs/hasa2-out.log"
+          OUT_OFFSET=0
+          [ -f "$OUT_LOG" ] && OUT_OFFSET="$(stat -c %s "$OUT_LOG")"
+          pm2 restart hasa2 --update-env
+          sleep 10
+          pm2 jlist | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const p=JSON.parse(s).find(x=>x.name==="hasa2");const e=p?.pm2_env||{};console.log("hasa2_status="+(e.status||"NOT_FOUND"));console.log("hasa2_pid="+(p?.pid||0));console.log("restart_count="+(e.restart_time??"unknown"));if(!p||e.status!=="online")process.exit(2);});'
+
+          if [ -f "$OUT_LOG" ]; then
+            CURRENT_SIZE="$(stat -c %s "$OUT_LOG")"
+            if [ "$CURRENT_SIZE" -lt "$OUT_OFFSET" ]; then OUT_OFFSET=0; fi
+            echo "=== New WhatsApp connection events ==="
+            tail -c +$((OUT_OFFSET+1)) "$OUT_LOG" | grep -Ei 'connected|connection closed|reconnect|logged out|stream errored' | tail -n 30 || true
+          fi
+
+          pm2 save
+          trap - ERR
+          echo "DEPLOYED_COMMIT=$(git rev-parse --short HEAD)"
+          echo "RECONNECT_FIX_DEPLOYED=true"
+          echo "WHATSAPP_AUTH_FILES_CHANGED=NO"
+          echo "LOCAL_AI_PRESERVED=$([ -n "$LOCAL_AI_BACKUP" ] && echo yes || echo not-needed)"
+          REMOTE
