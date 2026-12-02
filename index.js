@@ -30,6 +30,7 @@ let plugins;
 let socketGeneration = 0;
 let reconnectTimer;
 let reconnectAttempts = 0;
+let reconnectScheduled = false;
 let shuttingDown = false;
 let pairingRequestedFor = -1;
 let pairingIssued = false;
@@ -37,6 +38,38 @@ let phoneNumber = process.env.BOT_PHONE_NUMBER || "";
 let restoredSubbotsGeneration = -1;
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+// WhatsApp sometimes returns HTTP 500 for a transient ACK stream error.
+// Baileys maps that response to badSession (500), but it is NOT a logged-out
+// device. Only an actual 401 loggedOut response is terminal.
+function isTerminalWhatsAppDisconnect(code, error) {
+  if (code === DisconnectReason.loggedOut) return true;
+  if (code !== DisconnectReason.badSession) return false;
+  const payload = error?.output?.payload || {};
+  const data = error?.data || {};
+  const details = [error?.message, payload?.message, data?.message]
+    .filter(Boolean).join(" ");
+  const transientAckFailure = data?.tag === "ack" ||
+    /stream errored\\s*\\(ack\\)|an internal server error occurred/i.test(details);
+  return !transientAckFailure;
+}
+
+function scheduleReconnect(generation, reason) {
+  if (shuttingDown || generation !== socketGeneration || reconnectScheduled) return;
+  reconnectScheduled = true;
+  const delay = Math.min(60_000, (pairingIssued ? 10_000 : 3_000) * (2 ** Math.min(reconnectAttempts++, 4)));
+  console.log("Reconnecting in " + Math.round(delay / 1000) + " seconds...");
+  reconnectTimer = setTimeout(async () => {
+    reconnectScheduled = false;
+    if (shuttingDown || generation !== socketGeneration) return;
+    try {
+      await startBot();
+    } catch (error) {
+      console.error("Reconnect startup failed:", error?.message || reason?.message || "unknown error");
+      scheduleReconnect(socketGeneration, error);
+    }
+  }, delay);
+}
 
 async function askPhone() {
   if (phoneNumber) return phoneNumber.replace(/\D/g, "");
@@ -137,6 +170,8 @@ async function startBot(authState = null) {
     }
     if (connection === "open") {
       reconnectAttempts = 0;
+      reconnectScheduled = false;
+      clearTimeout(reconnectTimer);
       console.log("✅ Hasa_2_bot connected. Pairing-code login only.");
       if (config.autoStatusSeen) void statusRecovery.flush(sock);
       void plugins.onConnection?.(sock, config).catch(error => console.error("Plugin connection hook failed:", error.message));
@@ -150,22 +185,24 @@ async function startBot(authState = null) {
       }
     }
     if (connection === "close") {
-      const code = new Boom(lastDisconnect?.error)?.output?.statusCode;
-      console.log("WhatsApp connection closed:", code ?? "unknown");
       const disconnectError = lastDisconnect?.error;
+      const code = disconnectError?.output?.statusCode ??
+        disconnectError?.statusCode ??
+        new Boom(disconnectError).output?.statusCode;
+      const payload = disconnectError?.output?.payload || {};
+      const data = disconnectError?.data || {};
+      console.log("WhatsApp connection closed:", code ?? "unknown");
       console.error("Disconnect details:", JSON.stringify({
         message: disconnectError?.message,
-        statusCode: disconnectError?.output?.statusCode,
-        payload: disconnectError?.output?.payload,
-        data: disconnectError?.data
+        statusCode: code,
+        payload,
+        data,
+        terminal: isTerminalWhatsAppDisconnect(code, disconnectError)
       }, null, 2));
-      if (code === DisconnectReason.loggedOut || code === DisconnectReason.badSession) {
-        console.error("Session is logged out or invalid. auth_info was NOT deleted.");
-      } else if (!shuttingDown) {
-        const delay = Math.min(60_000, (pairingIssued ? 10_000 : 3_000) * (2 ** Math.min(reconnectAttempts++, 4)));
-        clearTimeout(reconnectTimer);
-        reconnectTimer = setTimeout(() => startBot().catch(err => console.error("Reconnect failed:", err)), delay);
-        console.log("Reconnecting in " + Math.round(delay / 1000) + " seconds...");
+      if (isTerminalWhatsAppDisconnect(code, disconnectError)) {
+        console.error("WhatsApp session was logged out/rejected (401). auth_info was NOT deleted; relinking is required.");
+      } else {
+        scheduleReconnect(generation, disconnectError);
       }
     }
   });
