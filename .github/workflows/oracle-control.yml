@@ -32,7 +32,7 @@ jobs:
           set -euo pipefail
           ACTION="$(jq -r '.action // empty' .github/oracle-control/request.json)"
           REQUEST_ID="$(jq -r '.request_id // empty' .github/oracle-control/request.json)"
-          case "$ACTION" in status|video-studio-preflight|video-studio-install-font|logs|connection-audit|auth-audit|restart|sshd-restart|oracle-agent-restart|rollback|remove-old|inspect-changes|inspect-index-diff|inspect-guard-script|inspect-downloader-diff|checkpoint-downloader|patch-deploy-guard|deploy|restore-start|backup-restore-test|crash-audit|pm2-event-audit|access-audit|repair-pm2-startup|disable-unsupported-diagnostics|xvdl-diagnose|dnf-cache-audit|dnf-cache-mitigate|scheduler-audit|remove-stale-cron|inspect-baileys-source) ;; *) echo "Rejected operation"; exit 1 ;; esac
+          case "$ACTION" in status|video-studio-preflight|video-studio-install-font|logs|connection-audit|auth-audit|restart|sshd-restart|oracle-agent-restart|rollback|remove-old|inspect-changes|inspect-index-diff|runtime-audit|inspect-guard-script|inspect-downloader-diff|checkpoint-downloader|patch-deploy-guard|deploy|restore-start|backup-restore-test|crash-audit|pm2-event-audit|access-audit|repair-pm2-startup|disable-unsupported-diagnostics|xvdl-diagnose|dnf-cache-audit|dnf-cache-mitigate|scheduler-audit|remove-stale-cron|inspect-baileys-source) ;; *) echo "Rejected operation"; exit 1 ;; esac
           [[ "$REQUEST_ID" =~ ^[A-Za-z0-9-]{1,64}$ ]]
           test -n "$SSH_PRIVATE_KEY"
           test -n "$SSH_HOST"
@@ -528,6 +528,26 @@ jobs:
               grep -n -A18 -B20 "assertSessions(lids" node_modules/@whiskeysockets/baileys/lib/Socket/messages-send.js || true
               echo "--- Mutex implementation ---"
               sed -n '1,90p' node_modules/@whiskeysockets/baileys/lib/Utils/make-mutex.js
+              ;;
+            runtime-audit)
+              echo "Safe runtime configuration only; credentials and phone numbers are excluded."
+              node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          import { loadPlugins } from "./lib/plugin-loader.js";
+          const config = JSON.parse(fs.readFileSync("./config.json", "utf8"));
+          const plugins = await loadPlugins();
+          console.log(JSON.stringify({
+            prefix: config.prefix || ".",
+            publicMode: config.publicMode !== false,
+            groupCommands: config.groupCommands !== false,
+            autoReadMessages: config.autoReadMessages === true,
+            ownerCount: Array.isArray(config.owner) ? config.owner.length : 0,
+            pluginCount: plugins.count,
+            plugins: plugins.names,
+            authDirectoryExists: fs.existsSync("./auth_info"),
+            botPhoneConfigured: Boolean(process.env.BOT_PHONE_NUMBER)
+          }, null, 2));
+          NODE
               ;;
             inspect-index-diff)
               echo "Read-only local index.js diff; no auth/session data."
