@@ -1,4 +1,4 @@
 {
-  "action": "connection-audit",
-  "request_id": "hasa-command-stability-final-20261202-l1"
+  "action": "status",
+  "request_id": "hasa-check-status-during-ping-deploy-20261202-n1"
 }
