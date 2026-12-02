@@ -33,3 +33,22 @@ test('production validation applies Baileys patches before running tests', () =>
   assert.match(packageJson.scripts.check, /^node scripts\/patch-baileys\.js &&/)
   assert.match(packageJson.scripts.check, /npm run test:session-churn-patch/)
 })
+
+
+test('WhatsApp transient ACK 500 errors reconnect instead of terminating the session', () => {
+  const index = fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8')
+  assert.match(index, /function isTerminalWhatsAppDisconnect/)
+  assert.match(index, /code === DisconnectReason\.loggedOut/)
+  assert.match(index, /data\?\.tag === "ack"/)
+  assert.match(index, /stream errored\\s\*\\\(ack\\\)|an internal server error occurred/i)
+  assert.match(index, /scheduleReconnect\(generation, disconnectError\)/)
+  assert.match(index, /if \(isTerminalWhatsAppDisconnect\(code, disconnectError\)\)/)
+})
+
+test('WhatsApp reconnects negotiate the current Web version on every socket generation', () => {
+  const index = fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8')
+  assert.match(index, /fetchLatestWaWebVersion\(\)/)
+  assert.match(index, /version: waVersionResult\.version/)
+  assert.match(index, /reconnectScheduled/)
+  assert.match(index, /generation !== socketGeneration/)
+})
