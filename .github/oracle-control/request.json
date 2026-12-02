@@ -1,4 +1,4 @@
 {
-  "action": "deploy",
-  "request_id": "hasa-ack-reconnect-deploy-20261202-b1"
+  "action": "inspect-index-diff",
+  "request_id": "hasa-local-index-diff-20261202-c1"
 }
