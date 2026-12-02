@@ -32,7 +32,7 @@ jobs:
           set -euo pipefail
           ACTION="$(jq -r '.action // empty' .github/oracle-control/request.json)"
           REQUEST_ID="$(jq -r '.request_id // empty' .github/oracle-control/request.json)"
-          case "$ACTION" in status|video-studio-preflight|video-studio-install-font|logs|connection-audit|auth-audit|restart|sshd-restart|oracle-agent-restart|rollback|remove-old|inspect-changes|inspect-index-diff|patch-reconnect-deploy-guard|inspect-guard-script|inspect-downloader-diff|checkpoint-downloader|patch-deploy-guard|deploy|restore-start|backup-restore-test|crash-audit|pm2-event-audit|access-audit|repair-pm2-startup|disable-unsupported-diagnostics|xvdl-diagnose|dnf-cache-audit|dnf-cache-mitigate|scheduler-audit|remove-stale-cron|inspect-baileys-source) ;; *) echo "Rejected operation"; exit 1 ;; esac
+          case "$ACTION" in status|video-studio-preflight|video-studio-install-font|logs|connection-audit|auth-audit|restart|sshd-restart|oracle-agent-restart|rollback|remove-old|inspect-changes|inspect-index-diff|inspect-guard-script|inspect-downloader-diff|checkpoint-downloader|patch-deploy-guard|deploy|restore-start|backup-restore-test|crash-audit|pm2-event-audit|access-audit|repair-pm2-startup|disable-unsupported-diagnostics|xvdl-diagnose|dnf-cache-audit|dnf-cache-mitigate|scheduler-audit|remove-stale-cron|inspect-baileys-source) ;; *) echo "Rejected operation"; exit 1 ;; esac
           [[ "$REQUEST_ID" =~ ^[A-Za-z0-9-]{1,64}$ ]]
           test -n "$SSH_PRIVATE_KEY"
           test -n "$SSH_HOST"
@@ -586,66 +586,6 @@ jobs:
               echo "Incoming target: $(git rev-parse --short "$TARGET")"
               echo "Local checkpoint: $(git rev-parse --short HEAD)"
               git status --short
-              ;;
-            patch-reconnect-deploy-guard)
-              GUARD=/home/opc/bin/hasa2-deploy
-              BACKUP="${GUARD}.bak-reconnect-$(date +%Y%m%d-%H%M%S)"
-              cp -p "$GUARD" "$BACKUP"
-              python3 - "$GUARD" <<'PY'
-          import pathlib, sys
-          p = pathlib.Path(sys.argv[1])
-          s = p.read_text()
-          old = '''  LOCAL_AI_BACKUP=""
-          OTHER_CHANGES="$(git status --porcelain --untracked-files=no | awk '$2 != "plugins/ai.js" {print}')"
-          if [ -n "$OTHER_CHANGES" ]; then'''
-          new = '''  LOCAL_AI_BACKUP=""
-          LOCAL_INDEX_BACKUP=""
-          if ! git diff --quiet HEAD -- index.js; then
-            mkdir -p "$BACKUP_DIR"
-            chmod 700 "$BACKUP_DIR"
-            LOCAL_INDEX_BACKUP="$BACKUP_DIR/local-index-reconnect-$(date +%Y%m%d-%H%M%S).js"
-            cp -p "$APP_DIR/index.js" "$LOCAL_INDEX_BACKUP"
-            echo "Preserving inspected local WhatsApp reconnect patch: $LOCAL_INDEX_BACKUP"
-          fi
-          OTHER_CHANGES="$(git status --porcelain --untracked-files=no | awk '$2 != "plugins/ai.js" && $2 != "index.js" {print}')"
-          if [ -n "$OTHER_CHANGES" ]; then'''
-          if old not in s:
-              raise SystemExit("Expected local AI-only guard block not found; no changes made.")
-          s = s.replace(old, new, 1)
-
-          fetch = '  NEW_SHA="$(git rev-parse "origin/$BRANCH")"'
-          verify = '''  if [ -n "$LOCAL_INDEX_BACKUP" ]; then
-            TARGET_INDEX="$(git show "$NEW_SHA:index.js")"
-            for marker in "fetchLatestWaWebVersion" "Could not resolve current WhatsApp Web version" "isTerminalWhatsAppDisconnect"; do
-              grep -Fq "$marker" "$LOCAL_INDEX_BACKUP" || { echo "STOP: inspected local index.js marker missing: $marker"; exit 1; }
-              printf '%s' "$TARGET_INDEX" | grep -Fq "$marker" || { echo "STOP: incoming branch does not include local index.js marker: $marker"; exit 1; }
-            done
-            echo "Verified all inspected local WhatsApp reconnect/version changes are included in incoming branch."
-          fi'''
-          if "Verified all inspected local WhatsApp reconnect/version changes" not in s:
-              pos = s.find(fetch)
-              if pos < 0:
-                  raise SystemExit("Remote SHA line not found; no changes made.")
-              end = s.find("\n", pos)
-              s = s[:end+1] + verify + "\n" + s[end+1:]
-
-          rollback = '    git reset --hard "$OLD_SHA" || true'
-          restore = '''    if [ -n "$LOCAL_INDEX_BACKUP" ] && [ -f "$LOCAL_INDEX_BACKUP" ]; then
-      cp -p "$LOCAL_INDEX_BACKUP" "$APP_DIR/index.js"
-      echo "Restored preserved local index.js patch after rollback."
-    fi'''
-          if "Restored preserved local index.js patch after rollback." not in s:
-              pos = s.find(rollback)
-              if pos < 0:
-                  raise SystemExit("Rollback reset line not found; no changes made.")
-              end = s.find("\n", pos)
-              s = s[:end+1] + restore + "\n" + s[end+1:]
-
-          p.write_text(s)
-          PY
-              bash -n "$GUARD"
-              echo "Reconnect deployment guard patched with verified index.js merge and rollback preservation."
-              sed -n "12,95p" "$GUARD"
               ;;
             patch-deploy-guard)
               GUARD=/home/opc/bin/hasa2-deploy
