@@ -432,7 +432,7 @@ export async function sendPing(sock, jid, message) {
     );
     const elapsedNs = process.hrtime.bigint() - startedAt;
     const responseMs = Math.max(1, Math.round(Number(elapsedNs) / 1e6));
-    const resultText = "⚡ *Ping: " + responseMs + " ms*";
+    const resultText = "⚡ Ping: " + responseMs + " ms";
     try {
       return await sock.sendMessage(jid, { text: resultText, edit: pending.key });
     } catch (editError) {
