@@ -52,3 +52,17 @@ test('WhatsApp reconnects negotiate the current Web version on every socket gene
   assert.match(index, /reconnectScheduled/)
   assert.match(index, /generation !== socketGeneration/)
 })
+
+
+test('short WhatsApp open/close flaps do not reset reconnect backoff', () => {
+  const index = fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8')
+  const openStart = index.indexOf('if (connection === "open")')
+  const closeStart = index.indexOf('if (connection === "close")', openStart)
+  assert.ok(openStart >= 0 && closeStart > openStart)
+  const openBlock = index.slice(openStart, closeStart)
+  assert.doesNotMatch(openBlock, /reconnectAttempts = 0/)
+  assert.match(openBlock, /stableConnectionTimer = setTimeout/)
+  assert.match(openBlock, /}, 60_000\)/)
+  assert.match(index, /Math\.min\(120_000, \(pairingIssued \? 10_000 : 5_000\)/)
+  assert.match(index, /clearTimeout\(stableConnectionTimer\)/)
+})
