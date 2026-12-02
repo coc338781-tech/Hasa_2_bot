@@ -1,4 +1,4 @@
 {
-  "action": "connection-audit",
-  "request_id": "hasa-stable-backoff-check-20261202-j1"
+  "action": "runtime-audit",
+  "request_id": "hasa-command-readiness-audit-20261202-k1"
 }
