@@ -50,7 +50,7 @@ function isTerminalWhatsAppDisconnect(code, error) {
   const details = [error?.message, payload?.message, data?.message]
     .filter(Boolean).join(" ");
   const transientAckFailure = data?.tag === "ack" ||
-    /stream errored\\s*\\(ack\\)|an internal server error occurred/i.test(details);
+    /stream errored\s*\(ack\)|an internal server error occurred/i.test(details);
   return !transientAckFailure;
 }
 
@@ -188,7 +188,7 @@ async function startBot(authState = null) {
       const disconnectError = lastDisconnect?.error;
       const code = disconnectError?.output?.statusCode ??
         disconnectError?.statusCode ??
-        new Boom(disconnectError).output?.statusCode;
+        (disconnectError ? new Boom(disconnectError).output?.statusCode : undefined);
       const payload = disconnectError?.output?.payload || {};
       const data = disconnectError?.data || {};
       console.log("WhatsApp connection closed:", code ?? "unknown");
