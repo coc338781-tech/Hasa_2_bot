@@ -1,4 +1,4 @@
 {
-  "action": "status",
-  "request_id": "hasa-after-reconnect-deploy-status-20261202-f1"
+  "action": "connection-audit",
+  "request_id": "hasa-reconnect-stability-audit-20261202-g1"
 }
