@@ -1,4 +1,4 @@
 {
-  "action": "connection-audit",
-  "request_id": "hasa-postdeploy-connection-20261126-c1"
+  "action": "status",
+  "request_id": "hasa-reconnect-status-20261202-a1"
 }
