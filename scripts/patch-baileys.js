@@ -250,3 +250,59 @@ if (sendSource.includes(sessionMarker)) {
   fs.writeFileSync(sendFile, sendSource)
   console.log('Applied Baileys rc14 new-LID-only session refresh patch.')
 }
+
+
+// Acknowledge top-level WhatsApp <status> stanzas. Baileys rc14 does not
+// register CB:status, so the oldest pending status can block the offline queue
+// and eventually close the stream with Stream Errored (ack), status 500.
+const recvFile = join(libDir, 'Socket', 'messages-recv.js')
+if (!fs.existsSync(recvFile)) {
+  throw new Error(`Baileys messages-recv module not found: ${recvFile}`)
+}
+
+let recvSource = fs.readFileSync(recvFile, 'utf8')
+const statusAckMarker = 'Hasa_2_bot: acknowledge top-level WhatsApp status stanzas'
+if (recvSource.includes(statusAckMarker)) {
+  console.log('Baileys rc14 top-level status ACK patch already applied.')
+} else {
+  const offlineAnchor = 'const offlineNodeProcessor = makeOfflineNodeProcessor('
+  const mapAnchor = "['notification', handleNotification]"
+  const eventAnchor = "ws.on('CB:ack,class:message'"
+  if (
+    !recvSource.includes(offlineAnchor) ||
+    !recvSource.includes(mapAnchor) ||
+    !recvSource.includes(eventAnchor)
+  ) {
+    throw new Error('Could not locate the expected Baileys rc14 message receive anchors; status ACK patch not applied')
+  }
+
+  const statusHandler = `const handleStatus = async (node) => {
+    // ${statusAckMarker}
+    try {
+      await sendMessageAck(node)
+    } catch (error) {
+      onUnexpectedError(error, 'acking status stanza')
+    }
+  }
+
+  ${offlineAnchor}`
+
+  recvSource = recvSource.replace(offlineAnchor, statusHandler)
+  recvSource = recvSource.replace(
+    mapAnchor,
+    "['notification', handleNotification],\n            ['status', handleStatus]"
+  )
+  recvSource = recvSource.replace(
+    eventAnchor,
+    `ws.on('CB:status', async (node) => {
+    await processNode('status', node, 'acking status stanza', handleStatus).catch(error =>
+      onUnexpectedError(error, 'acking status stanza')
+    )
+  })
+
+  ${eventAnchor}`
+  )
+
+  fs.writeFileSync(recvFile, recvSource)
+  console.log('Applied Baileys rc14 top-level status ACK patch.')
+}
