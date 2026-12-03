@@ -1,4 +1,4 @@
 {
-  "action": "connection-audit",
-  "request_id": "hasa-status-ack-postdeploy-audit-20261203"
+  "action": "logs",
+  "request_id": "hasa-status-ack-postdeploy-logs-20261203"
 }
