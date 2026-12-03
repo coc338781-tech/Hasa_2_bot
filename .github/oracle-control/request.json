@@ -1,4 +1,4 @@
 {
-  "action": "deploy",
-  "request_id": "hasa-status-ack-rc14-20261203"
+  "action": "inspect-guard-script",
+  "request_id": "hasa-inspect-deploy-guard-20261203"
 }
