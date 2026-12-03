@@ -1,4 +1,4 @@
 {
-  "action": "inspect-guard-script",
-  "request_id": "hasa-inspect-deploy-guard-20261203"
+  "action": "connection-audit",
+  "request_id": "hasa-status-ack-postdeploy-audit-20261203"
 }
