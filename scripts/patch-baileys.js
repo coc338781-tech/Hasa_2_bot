@@ -250,3 +250,36 @@ if (sendSource.includes(sessionMarker)) {
   fs.writeFileSync(sendFile, sendSource)
   console.log('Applied Baileys rc14 new-LID-only session refresh patch.')
 }
+
+
+// Route top-level WhatsApp <status> stanzas through the normal message
+// processor. Baileys rc14 omits CB:status, so these unhandled stanzas can block
+// offline delivery and eventually close the stream with Stream Errored (ack).
+const recvFile = join(libDir, 'Socket', 'messages-recv.js')
+if (!fs.existsSync(recvFile)) {
+  throw new Error(`Baileys messages-recv module not found: ${recvFile}`)
+}
+
+let recvSource = fs.readFileSync(recvFile, 'utf8')
+const statusAckMarker = 'Hasa_2_bot: route top-level WhatsApp status stanzas through message processing'
+if (recvSource.includes(statusAckMarker)) {
+  console.log('Baileys rc14 top-level status handler patch already applied.')
+} else {
+  const eventAnchor = "ws.on('CB:ack,class:message'"
+  if (!recvSource.includes(eventAnchor) || !recvSource.includes("ws.on('CB:notification'")) {
+    throw new Error('Could not locate the expected Baileys rc14 receive event anchors; status handler patch not applied')
+  }
+
+  recvSource = recvSource.replace(
+    eventAnchor,
+    `// ${statusAckMarker}
+  ws.on('CB:status', async (node) => {
+    await processNode('message', node, 'processing status', handleMessage)
+  })
+
+  ${eventAnchor}`
+  )
+
+  fs.writeFileSync(recvFile, recvSource)
+  console.log('Applied Baileys rc14 top-level status handler patch.')
+}
