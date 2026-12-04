@@ -1,4 +1,4 @@
 {
-  "action": "connection-audit",
-  "request_id": "hasa-post-code-audit-20261204-03"
+  "action": "relink-preflight",
+  "request_id": "hasa-current-auth-state-20261204-04"
 }
