@@ -118,8 +118,18 @@ async function requestPairingCode(sock, state, generation) {
   pairingRequestedFor = generation;
 
   try {
-    // The qr event is emitted only after the server sends pair-device;
-    // request the pairing code only after that readiness signal.
+    // Restore the original Hasa pairing sequence: wait for the WebSocket,
+    // then allow the initial handshake to settle before requesting the code.
+    const deadline = Date.now() + 60_000;
+    while (generation === socketGeneration && !state.creds.registered &&
+           sock.ws?.isOpen !== true && Date.now() < deadline) {
+      await sleep(500);
+    }
+    if (generation !== socketGeneration || state.creds.registered) return;
+    if (sock.ws?.isOpen !== true) {
+      throw new Error("WhatsApp websocket did not open within 60 seconds.");
+    }
+    await sleep(5_000);
     if (generation !== socketGeneration || state.creds.registered) return;
 
     const code = await sock.requestPairingCode(phoneNumber);
@@ -173,7 +183,7 @@ async function startBot(authState = null) {
   sock.ev.on("creds.update", saveCreds);
   sock.ev.on("connection.update", ({ connection, qr, lastDisconnect }) => {
     if (generation !== socketGeneration) return;
-    if (qr && !state.creds.registered) {
+    if ((connection === "connecting" || qr) && !state.creds.registered) {
       void requestPairingCode(sock, state, generation);
     }
     if (connection === "open") {
