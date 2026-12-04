@@ -1,4 +1,4 @@
 {
-  "action": "deploy",
-  "request_id": "hasa-status-ack-stable-fix-20261204"
+  "action": "connection-audit",
+  "request_id": "hasa-postfix-connection-audit-20261204"
 }
