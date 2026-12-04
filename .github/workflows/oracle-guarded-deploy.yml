@@ -61,7 +61,7 @@ jobs:
           tar -tzf "$ARCHIVE" > /tmp/hasa-auth-archive-list
           grep -q '^auth_info/creds.json$' /tmp/hasa-auth-archive-list
           rm -f /tmp/hasa-auth-archive-list
-          PHONE="$(node -e 'const fs=require("node:fs");const c=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));const n=String(c.me?.id||"").split(":")[0].replace(/\D/g,"");process.stdout.write(n)' "$APP/auth_info/creds.json")"
+          PHONE="$(node -e 'const fs=require("node:fs");let c={};try{c=JSON.parse(fs.readFileSync(process.argv[1],"utf8"))}catch{};const env=fs.existsSync(process.argv[2])?fs.readFileSync(process.argv[2],"utf8"):"";const fromEnv=String((env.match(/^BOT_PHONE_NUMBER=(.*)$/m)||[])[1]||"").replace(/\D/g,"");const fromCreds=String(c.me?.id||"").split(":")[0].replace(/\D/g,"");const valid=n=>/^[1-9][0-9]{7,14}$/.test(n);const n=valid(fromEnv)?fromEnv:fromCreds;process.stdout.write(n)' "$APP/auth_info/creds.json" "$APP/.env")"
           [[ "$PHONE" =~ ^[1-9][0-9]{7,14}$ ]]
           STAMP="$(date +%Y%m%d-%H%M%S)"
           if [ -f "$APP/.env" ]; then cp -p "$APP/.env" "$BACKUPS/env-before-android-relink-$STAMP"; else touch "$APP/.env"; fi
