@@ -40,7 +40,7 @@ test('WhatsApp transient ACK 500 errors reconnect instead of terminating the ses
   assert.match(index, /function isTerminalWhatsAppDisconnect/)
   assert.match(index, /code === DisconnectReason\.loggedOut/)
   assert.match(index, /data\?\.tag === "ack"/)
-  assert.match(index, /stream errored\\s\*\\\(ack\\\)|an internal server error occurred/i)
+  assert.match(index, /stream errored\\s\*\\(ack\\)|an internal server error occurred/i)
   assert.match(index, /scheduleReconnect\(generation, disconnectError\)/)
   assert.match(index, /if \(isTerminalWhatsAppDisconnect\(code, disconnectError\)\)/)
 })
@@ -71,8 +71,8 @@ test('short WhatsApp open/close flaps do not reset reconnect backoff', () => {
 
 test('Baileys rc14 uses an Android phone browser identity for View Once media', () => {
   const index = fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8')
-  assert.match(index, /browser: Browsers\.android\\(["']13["']\\)/)
-  assert.doesNotMatch(index, /browser: Browsers\.macOS\\(["']Chrome["']\\)/)
+  assert.match(index, /browser: Browsers\.android\(["']13["']\)/)
+  assert.doesNotMatch(index, /browser: Browsers\.macOS\(["']Chrome["']\)/)
 })
 
 test('connection lifecycle logs include timestamps for root-cause diagnosis', () => {
