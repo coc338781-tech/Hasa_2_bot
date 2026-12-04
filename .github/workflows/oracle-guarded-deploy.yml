@@ -32,7 +32,7 @@ jobs:
           set -euo pipefail
           ACTION="$(jq -r '.action // empty' .github/oracle-control/deploy.json)"
           REQUEST_ID="$(jq -r '.request_id // empty' .github/oracle-control/deploy.json)"
-          test "$ACTION" = "deploy"
+          test "$ACTION" = "relink"
           [[ "$REQUEST_ID" =~ ^[A-Za-z0-9-]{1,64}$ ]]
           test -n "$SSH_PRIVATE_KEY"
           test -n "$SSH_HOST"
@@ -52,9 +52,61 @@ jobs:
           ssh -i ~/.ssh/oracle_key -o BatchMode=yes -o UserKnownHostsFile=~/.ssh/known_hosts.scanned -o StrictHostKeyChecking=yes "$SSH_USER@$SSH_HOST" 'bash -s' <<'REMOTE'
           set -Eeuo pipefail
           APP=/home/opc/Hasa_2_bot
+          BACKUPS=/home/opc/hasa-backups
           cd "$APP"
-          echo "Starting guarded Oracle deployment with local AI preservation."
-          SSH_ORIGINAL_COMMAND=deploy /home/opc/bin/hasa2-deploy
-          sleep 6
-          pm2 jlist | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{const apps=JSON.parse(s);for(const name of ["hasa2","hasa-oracle-agent"]){const p=apps.find(x=>x.name===name);console.log(name+" status="+(p?.pm2_env?.status||"NOT FOUND")+" restarts="+(p?.pm2_env?.restart_time??"unknown")+" memory_mb="+(p?.monit?.memory==null?"unknown":Math.round(p.monit.memory/1048576)));if(name==="hasa2"&&p?.pm2_env?.status!=="online")process.exitCode=2;}})'
+          ARCHIVE="$(find "$BACKUPS" -maxdepth 1 -type f -name 'hasa2-whatsapp-auth-*.tar.gz' -printf '%T@ %p\n' | sort -nr | head -1 | cut -d' ' -f2-)"
+          test -n "$ARCHIVE"
+          ARCHIVE_SHA="$(sha256sum "$ARCHIVE" | awk '{print $1}')"
+          test "$ARCHIVE_SHA" = "f20c3dce4f6886dd73eb9a469fa0c44fd1477918a27867aaa98a5d191437814f"
+          tar -tzf "$ARCHIVE" > /tmp/hasa-auth-archive-list
+          grep -q '^auth_info/creds.json$' /tmp/hasa-auth-archive-list
+          rm -f /tmp/hasa-auth-archive-list
+          PHONE="$(node -e 'const fs=require("node:fs");const c=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));const n=String(c.me?.id||"").split(":")[0].replace(/\D/g,"");process.stdout.write(n)' "$APP/auth_info/creds.json")"
+          [[ "$PHONE" =~ ^[1-9][0-9]{7,14}$ ]]
+          STAMP="$(date +%Y%m%d-%H%M%S)"
+          if [ -f "$APP/.env" ]; then cp -p "$APP/.env" "$BACKUPS/env-before-android-relink-$STAMP"; else touch "$APP/.env"; fi
+          python3 - "$APP/.env" "$PHONE" <<'PY'
+          import pathlib, sys
+          p = pathlib.Path(sys.argv[1])
+          phone = sys.argv[2]
+          lines = p.read_text().splitlines() if p.exists() else []
+          lines = [line for line in lines if not line.startswith("BOT_PHONE_NUMBER=")]
+          lines.append("BOT_PHONE_NUMBER=" + phone)
+          p.write_text("\n".join(lines) + "\n")
+          PY
+          chmod 600 "$APP/.env"
+          LOG="$HOME/.pm2/logs/hasa2-out.log"
+          OFFSET=0
+          [ -f "$LOG" ] && OFFSET="$(stat -c %s "$LOG")"
+          pm2 stop hasa2
+          sleep 2
+          AUTH_STASH="$BACKUPS/auth_info-before-android-relink-$STAMP"
+          mv "$APP/auth_info" "$AUTH_STASH"
+          chmod 700 "$AUTH_STASH"
+          export BOT_PHONE_NUMBER="$PHONE"
+          pm2 restart hasa2 --update-env
+          pm2 save
+          CODE=""
+          for attempt in $(seq 1 35); do
+            NEW_LINES="$(tail -c +$((OFFSET+1)) "$LOG" 2>/dev/null | awk '/PAIRING CODE:/ {line=$0} END {print line}')"
+            if [ -n "$NEW_LINES" ]; then
+              CODE="$(printf '%s\n' "$NEW_LINES" | sed -n 's/.*PAIRING CODE: *//p' | tail -n 1)"
+              if [ -n "$CODE" ]; then break; fi
+            fi
+            sleep 2
+          done
+          if [ -z "$CODE" ]; then
+            echo "PAIRING_CODE_NOT_READY"
+            pm2 stop hasa2 || true
+            if [ -d "$APP/auth_info" ]; then mv "$APP/auth_info" "$BACKUPS/auth_info-pairing-failed-$STAMP"; fi
+            mv "$AUTH_STASH" "$APP/auth_info"
+            unset BOT_PHONE_NUMBER
+            pm2 restart hasa2 --update-env
+            pm2 save
+            echo "OLD_SESSION_RESTORED=yes"
+            exit 3
+          fi
+          echo "PAIRING_CODE=$CODE"
+          echo "PAIRING_CODE_EXPIRES_SOON=yes"
+          pm2 jlist | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{const p=JSON.parse(s).find(x=>x.name==="hasa2");console.log("hasa2 process="+(p?.pm2_env?.status||"NOT FOUND")+" restarts="+(p?.pm2_env?.restart_time??"unknown")+" memory_mb="+(p?.monit?.memory==null?"unknown":Math.round(p.monit.memory/1048576)));})'
           REMOTE
