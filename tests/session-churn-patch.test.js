@@ -63,6 +63,7 @@ test('short WhatsApp open/close flaps do not reset reconnect backoff', () => {
   assert.match(openBlock, /stableConnectionTimer = setTimeout/)
   assert.ok(openBlock.indexOf('reconnectAttempts = 0') > openBlock.indexOf('stableConnectionTimer = setTimeout'))
   assert.match(openBlock, /}, 60_000\)/)
-  assert.match(index, /Math\.min\(120_000, \(pairingIssued \? 10_000 : 5_000\)/)
+  assert.match(index, /getReconnectDelay\(reconnectAttempts\+\+, pairingIssued\)/)
+  assert.match(index, /getReconnectDelay/)
   assert.match(index, /clearTimeout\(stableConnectionTimer\)/)
 })
