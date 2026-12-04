@@ -333,7 +333,7 @@ jobs:
               ;;
             agent-audit)
               echo "Read-only process/controller audit; no restarts or session changes."
-              echo "--- PM2 agent metadata ---"
+              echo "--- PM2 process metadata ---"
               pm2 jlist | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{for(const n of ["hasa2","hasa-oracle-agent"]){const p=JSON.parse(s).find(x=>x.name===n);if(!p){console.log(n+": NOT FOUND");continue;}const e=p.pm2_env||{};console.log(JSON.stringify({name:n,pid:p.pid,pm_exec_path:e.pm_exec_path,pm_cwd:e.pm_cwd,pm_exec_args:e.pm_exec_args,script:e.script,interpreter:e.exec_interpreter,autorestart:e.autorestart,cron_restart:e.cron_restart,restart_delay:e.restart_delay},null,2));}});'
               echo "--- Relevant process tree ---"
               ps -eo pid,ppid,user,etimes,stat,args --sort=ppid | grep -Ei 'hasa|pm2|node|npm|watchdog|agent' | grep -v grep | tail -n 100 || true
@@ -341,7 +341,7 @@ jobs:
               pm2 describe hasa-oracle-agent 2>&1 | grep -Ei 'status|script path|exec cwd|pid|restarts|uptime|interpreter|args|watch|cron|restart' | tail -n 50 || true
               echo "--- Candidate controller files (names only) ---"
               for d in "$HOME/.local/share" "$HOME/.config" "$HOME/bin" /home/opc/bin /etc/systemd/system; do
-                [ -d "$d" ] && find "$d" -maxdepth 3 -type f \\( -iname '*hasa*' -o -iname '*watchdog*' -o -iname '*oracle*agent*' \\) -printf '%p\\n' 2>/dev/null | head -n 80
+                if [ -d "$d" ]; then find "$d" -maxdepth 3 -type f 2>/dev/null | grep -Ei 'hasa|watchdog|oracle.*agent' | head -n 80 || true; fi
               done
               echo "--- Process control logs ---"
               grep -n -Ei 'hasa2|SIGINT|restart|stop|kill' "$HOME/.pm2/pm2.log" | tail -n 100 | sed -E 's/[0-9]{8,}/[REDACTED_NUMBER]/g' || true
