@@ -32,7 +32,7 @@ jobs:
           set -euo pipefail
           ACTION="$(jq -r '.action // empty' .github/oracle-control/request.json)"
           REQUEST_ID="$(jq -r '.request_id // empty' .github/oracle-control/request.json)"
-          case "$ACTION" in status|video-studio-preflight|video-studio-install-font|logs|connection-audit|auth-audit|restart|sshd-restart|oracle-agent-restart|rollback|remove-old|inspect-changes|inspect-index-diff|runtime-audit|inspect-guard-script|inspect-downloader-diff|checkpoint-downloader|patch-deploy-guard|deploy|restore-start|backup-restore-test|crash-audit|pm2-event-audit|access-audit|repair-pm2-startup|disable-unsupported-diagnostics|xvdl-diagnose|dnf-cache-audit|dnf-cache-mitigate|scheduler-audit|remove-stale-cron|inspect-baileys-source|relink-preflight|auth-backup) ;; *) echo "Rejected operation"; exit 1 ;; esac
+          case "$ACTION" in status|agent-audit|video-studio-preflight|video-studio-install-font|logs|connection-audit|auth-audit|restart|sshd-restart|oracle-agent-restart|rollback|remove-old|inspect-changes|inspect-index-diff|runtime-audit|inspect-guard-script|inspect-downloader-diff|checkpoint-downloader|patch-deploy-guard|deploy|restore-start|backup-restore-test|crash-audit|pm2-event-audit|access-audit|repair-pm2-startup|disable-unsupported-diagnostics|xvdl-diagnose|dnf-cache-audit|dnf-cache-mitigate|scheduler-audit|remove-stale-cron|inspect-baileys-source|relink-preflight|auth-backup) ;; *) echo "Rejected operation"; exit 1 ;; esac
           [[ "$REQUEST_ID" =~ ^[A-Za-z0-9-]{1,64}$ ]]
           test -n "$SSH_PRIVATE_KEY"
           test -n "$SSH_HOST"
@@ -330,6 +330,22 @@ jobs:
               echo "--- System reboot / OOM evidence ---"
               (journalctl -k --no-pager 2>/dev/null | grep -Ei 'out of memory|oom-kill|killed process' | tail -n 25 || true)
               (last -x 2>/dev/null | head -n 12 || true)
+              ;;
+            agent-audit)
+              echo "Read-only process/controller audit; no restarts or session changes."
+              echo "--- PM2 agent metadata ---"
+              pm2 jlist | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{for(const n of ["hasa2","hasa-oracle-agent"]){const p=JSON.parse(s).find(x=>x.name===n);if(!p){console.log(n+": NOT FOUND");continue;}const e=p.pm2_env||{};console.log(JSON.stringify({name:n,pid:p.pid,pm_exec_path:e.pm_exec_path,pm_cwd:e.pm_cwd,pm_exec_args:e.pm_exec_args,script:e.script,interpreter:e.exec_interpreter,autorestart:e.autorestart,cron_restart:e.cron_restart,restart_delay:e.restart_delay},null,2));}});'
+              echo "--- Relevant process tree ---"
+              ps -eo pid,ppid,user,etimes,stat,args --sort=ppid | grep -Ei 'hasa|pm2|node|npm|watchdog|agent' | grep -v grep | tail -n 100 || true
+              echo "--- Agent PM2 details ---"
+              pm2 describe hasa-oracle-agent 2>&1 | grep -Ei 'status|script path|exec cwd|pid|restarts|uptime|interpreter|args|watch|cron|restart' | tail -n 50 || true
+              echo "--- Candidate controller files (names only) ---"
+              for d in "$HOME/.local/share" "$HOME/.config" "$HOME/bin" /home/opc/bin /etc/systemd/system; do
+                [ -d "$d" ] && find "$d" -maxdepth 3 -type f \\( -iname '*hasa*' -o -iname '*watchdog*' -o -iname '*oracle*agent*' \\) -printf '%p\\n' 2>/dev/null | head -n 80
+              done
+              echo "--- Process control logs ---"
+              grep -n -Ei 'hasa2|SIGINT|restart|stop|kill' "$HOME/.pm2/pm2.log" | tail -n 100 | sed -E 's/[0-9]{8,}/[REDACTED_NUMBER]/g' || true
+              print_status
               ;;
             remove-stale-cron)
               echo "Remove only the obsolete six-hour PM2 restart for the retired hasamd process."
