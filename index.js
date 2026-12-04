@@ -146,7 +146,7 @@ async function startBot(authState = null) {
       keys: makeCacheableSignalKeyStore(state.keys, logger)
     },
     getMessage: async key => retryMessageCache.get(key.remoteJid + ":" + key.id)?.message,
-    browser: ["Mac OS", "Safari", "10.15.7"],
+    browser: Browsers.macOS("Chrome"),
     logger,
     printQRInTerminal: false,
     markOnlineOnConnect: false,
