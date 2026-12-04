@@ -1,0 +1,60 @@
+name: Hasa Oracle Guarded Deploy
+
+on:
+  push:
+    branches:
+      - assistant-workflow
+    paths:
+      - '.github/oracle-control/deploy.json'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hasa-oracle-guarded-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Checkout deployment request
+        uses: actions/checkout@v4
+
+      - name: Verify request and Oracle SSH identity
+        env:
+          SSH_PRIVATE_KEY: \${{ secrets.ORACLE_SSH_PRIVATE_KEY }}
+          SSH_HOST: \${{ secrets.ORACLE_SSH_HOST }}
+          SSH_USER: \${{ secrets.ORACLE_SSH_USER }}
+          SSH_KNOWN_HOSTS: \${{ secrets.ORACLE_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          ACTION="$(jq -r '.action // empty' .github/oracle-control/deploy.json)"
+          REQUEST_ID="$(jq -r '.request_id // empty' .github/oracle-control/deploy.json)"
+          test "$ACTION" = "deploy"
+          [[ "$REQUEST_ID" =~ ^[A-Za-z0-9-]{1,64}$ ]]
+          test -n "$SSH_PRIVATE_KEY"
+          test -n "$SSH_HOST"
+          test -n "$SSH_USER"
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/oracle_key
+          chmod 600 ~/.ssh/oracle_key
+          printf '%s\n' "$SSH_KNOWN_HOSTS" | awk 'NF >= 3 && $2 ~ /^(ssh-|ecdsa-)/ {print $2, $3} NF == 2 && $1 ~ /^(ssh-|ecdsa-)/ {print $1, $2}' > ~/.ssh/known_hosts.pinned.pub
+          chmod 600 ~/.ssh/known_hosts.pinned.pub
+          test -s ~/.ssh/known_hosts.pinned.pub
+          ssh-keyscan -T 10 -t ed25519 "$SSH_HOST" 2>/dev/null > ~/.ssh/known_hosts.scanned
+          test -s ~/.ssh/known_hosts.scanned
+          PINNED="$(ssh-keygen -lf ~/.ssh/known_hosts.pinned.pub | awk '{print $2}' | sort -u)"
+          SCANNED="$(ssh-keygen -lf ~/.ssh/known_hosts.scanned | awk '{print $2}' | sort -u)"
+          MATCH="$(comm -12 <(printf '%s\n' "$PINNED") <(printf '%s\n' "$SCANNED"))"
+          test -n "$MATCH"
+          ssh -i ~/.ssh/oracle_key -o BatchMode=yes -o UserKnownHostsFile=~/.ssh/known_hosts.scanned -o StrictHostKeyChecking=yes "$SSH_USER@$SSH_HOST" 'bash -s' <<'REMOTE'
+          set -Eeuo pipefail
+          APP=/home/opc/Hasa_2_bot
+          cd "$APP"
+          echo "Starting the existing guarded Oracle deployment."
+          SSH_ORIGINAL_COMMAND=deploy /home/opc/bin/hasa2-deploy
+          sleep 6
+          pm2 jlist | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{const apps=JSON.parse(s);for(const name of ["hasa2","hasa-oracle-agent"]){const p=apps.find(x=>x.name===name);console.log(name+" status="+(p?.pm2_env?.status||"NOT FOUND")+" restarts="+(p?.pm2_env?.restart_time??"unknown")+" memory_mb="+(p?.monit?.memory==null?"unknown":Math.round(p.monit.memory/1048576)));if(name==="hasa2"&&p?.pm2_env?.status!=="online")process.exitCode=2;}})'
+          REMOTE
