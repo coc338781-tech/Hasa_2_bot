@@ -491,8 +491,7 @@ jobs:
               trap 'rm -f -- "$TMP"' EXIT
               tar -czf "$TMP" -C "$APP" auth_info
               chmod 600 "$TMP"
-              tar -tzf "$TMP" | grep -q '^auth_info/creds.json$'
-              for DIR in "$APP/auth_info" "$APP/subbot_sessions"; do
+              tar -tzf "$TMP" | grep -q '^auth_info/creds.json              for DIR in "$APP/auth_info" "$APP/subbot_sessions"; do
                 echo "--- $(basename "$DIR") ---"
                 if [ -d "$DIR" ]; then
                   printf 'files: '; find "$DIR" -type f 2>/dev/null | wc -l
@@ -1544,6 +1543,13 @@ jobs:
           echo "::error::Oracle remote operation failed with exit code ${{ steps.oracle.outputs.exit_code }}. See the private report created above."
           exit 1
 
+              mv -- "$TMP" "$ARCHIVE"
+              trap - EXIT
+              chmod 600 "$ARCHIVE"
+              tar -tzf "$ARCHIVE" >/dev/null
+              sha256sum "$ARCHIVE" | awk '{print "AUTH_BACKUP_SHA256=" $1}'
+              echo "AUTH_BACKUP_ARCHIVE=$ARCHIVE"
+              echo "AUTH_BACKUP_VERIFIED=YES"
               for DIR in "$APP/auth_info" "$APP/subbot_sessions"; do
                 echo "--- $(basename "$DIR") ---"
                 if [ -d "$DIR" ]; then
