@@ -74,3 +74,10 @@ test('Baileys rc14 uses a supported macOS Chrome browser identity', () => {
   assert.match(index, /browser: Browsers\.macOS\(["']Chrome["']\)/)
   assert.doesNotMatch(index, /browser: \["Mac OS", "Safari", "10\.15\.7"\]/)
 })
+
+test('connection lifecycle logs include timestamps for root-cause diagnosis', () => {
+  const index = fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8')
+  assert.match(index, /new Date\(\)\.toISOString\(\).*WhatsApp connection closed/)
+  assert.match(index, /timestamp: new Date\(\)\.toISOString\(\)/)
+  assert.match(index, /new Date\(\)\.toISOString\(\).*Reconnecting in/)
+})
