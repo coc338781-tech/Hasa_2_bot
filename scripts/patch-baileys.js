@@ -274,40 +274,41 @@ if (recvSource.includes(statusAckMarker)) {
     recvSource = recvSource.replace(legacyListener, '')
   }
 
-  const handler = statusAckMarker + String.raw\`
-  const handleStatus = async (node) => {
-    try {
-      // Group statuses carry an encrypted payload and must be decrypted normally.
-      if (getBinaryNodeChild(node, 'enc')) {
-        await handleMessage(node)
-      } else {
-        await sendMessageAck(node)
-      }
-    }
-    catch (error) {
-      onUnexpectedError(error, 'acking status stanza')
-    }
-  };
+  const handler = [
+    statusAckMarker,
+    '  const handleStatus = async (node) => {',
+    '    try {',
+    "      // Group statuses carry an encrypted payload and must be decrypted normally.",
+    "      if (getBinaryNodeChild(node, 'enc')) {",
+    '        await handleMessage(node)',
+    '      } else {',
+    '        await sendMessageAck(node)',
+    '      }',
+    '    }',
+    '    catch (error) {',
+    "      onUnexpectedError(error, 'acking status stanza')",
+    '    }',
+    '  };',
+    ''
+  ].join('\n')
 
-  \`
-
-  const offlineMap = /(const offlineNodeProcessor = makeOfflineNodeProcessor\\(new Map\\(\\[\\s*\\['message', handleMessage\\],\\s*\\['call', handleCall\\],\\s*\\['receipt', handleReceipt\\],\\s*\\['notification', handleNotification\\])([\\s]*\\]\\),\\s*\\{)/
+  const offlineMap = /(const offlineNodeProcessor = makeOfflineNodeProcessor\(new Map\(\[\s*\['message', handleMessage\],\s*\['call', handleCall\],\s*\['receipt', handleReceipt\],\s*\['notification', handleNotification\])([\s]*\]\),\s*\{)/
   const mapMatches = [...recvSource.matchAll(offlineMap)]
   if (mapMatches.length !== 1) {
     throw new Error('Could not find one unambiguous Baileys rc14 offline-node processor map; status patch not applied.')
   }
   recvSource = recvSource.replace(offlineMap, (_match, before, after) =>
-    handler + before + ",\\n\\t\\t\\t['status', handleStatus]" + after
+    handler + before + ",\n\t\t\t['status', handleStatus]" + after
   )
 
-  const notificationListener = /(ws\\.on\\('CB:notification', async \\(node\\) => \\{\\s*await processNode\\('notification', node, 'handling notification', handleNotification\\);\\s*\\}\\);)/
+  const notificationListener = /(ws\.on\('CB:notification', async \(node\) => \{\s*await processNode\('notification', node, 'handling notification', handleNotification\);\s*\}\);)/
   const listenerMatches = [...recvSource.matchAll(notificationListener)]
   if (listenerMatches.length !== 1) {
     throw new Error('Could not find one unambiguous Baileys rc14 notification listener; status listener not applied.')
   }
   recvSource = recvSource.replace(
     notificationListener,
-    "$1\\n\\tws.on('CB:status', async (node) => {\\n\\t\\tawait processNode('status', node, 'acking status stanza', handleStatus).catch(error => onUnexpectedError(error, 'acking status stanza'))\\n\\t});"
+    "$1\n\tws.on('CB:status', async (node) => {\n\t\tawait processNode('status', node, 'acking status stanza', handleStatus).catch(error => onUnexpectedError(error, 'acking status stanza'))\n\t});"
   )
 
   fs.writeFileSync(recvFile, recvSource)
