@@ -292,7 +292,7 @@ if (recvSource.includes(statusAckMarker)) {
     ''
   ].join('\n')
 
-  const offlineMap = /(const offlineNodeProcessor = makeOfflineNodeProcessor\(new Map\(\[\s*\['message', handleMessage\],\s*\['call', handleCall\],\s*\['receipt', handleReceipt\],\s*\['notification', handleNotification\])([\s]*\]\),\s*\{)/
+  const offlineMap = /(const offlineNodeProcessor = makeOfflineNodeProcessor\(new Map\(\[\s*\['message', handleMessage\],\s*\['call', handleCall\],\s*\['receipt', handleReceipt\],\s*\['notification', handleNotification\])([\s]*\]\),\s*\{)/g
   const mapMatches = [...recvSource.matchAll(offlineMap)]
   if (mapMatches.length !== 1) {
     throw new Error('Could not find one unambiguous Baileys rc14 offline-node processor map; status patch not applied.')
@@ -301,7 +301,7 @@ if (recvSource.includes(statusAckMarker)) {
     handler + before + ",\n\t\t\t['status', handleStatus]" + after
   )
 
-  const notificationListener = /(ws\.on\('CB:notification', async \(node\) => \{\s*await processNode\('notification', node, 'handling notification', handleNotification\);\s*\}\);)/
+  const notificationListener = /(ws\.on\('CB:notification', async \(node\) => \{\s*await processNode\('notification', node, 'handling notification', handleNotification\);\s*\}\);)/g
   const listenerMatches = [...recvSource.matchAll(notificationListener)]
   if (listenerMatches.length !== 1) {
     throw new Error('Could not find one unambiguous Baileys rc14 notification listener; status listener not applied.')
