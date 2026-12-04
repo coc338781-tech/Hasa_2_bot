@@ -105,7 +105,7 @@ export function findQuotedViewOnceMedia(message, cache) {
   // Last-resort recovery for Baileys reply envelopes that omit stanzaId:
   // only inspect View Once messages from this same chat, newest first.
   // This is intentionally restricted to an actual quoted-reply context.
-  if (contexts.length && typeof cache?.values === "function" && chatJid) {
+  if (typeof cache?.values === "function" && chatJid) {
     const entries = Array.from(cache.values()).reverse();
     for (const original of entries) {
       if (original?.key?.remoteJid !== chatJid) continue;
