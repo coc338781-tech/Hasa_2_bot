@@ -1,4 +1,4 @@
 {
-  "action": "logs",
-  "request_id": "hasa-link-failure-logs-20261204-1620"
+  "action": "connection-audit",
+  "request_id": "hasa-new-link-audit-20261204-01"
 }
