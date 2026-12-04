@@ -32,7 +32,7 @@ jobs:
           set -euo pipefail
           ACTION="$(jq -r '.action // empty' .github/oracle-control/deploy.json)"
           REQUEST_ID="$(jq -r '.request_id // empty' .github/oracle-control/deploy.json)"
-          test "$ACTION" = "deploy"
+          test "$ACTION" = "audit"
           [[ "$REQUEST_ID" =~ ^[A-Za-z0-9-]{1,64}$ ]]
           test -n "$SSH_PRIVATE_KEY"
           test -n "$SSH_HOST"
@@ -53,8 +53,13 @@ jobs:
           set -Eeuo pipefail
           APP=/home/opc/Hasa_2_bot
           cd "$APP"
-          echo "Starting the existing guarded Oracle deployment."
-          SSH_ORIGINAL_COMMAND=deploy /home/opc/bin/hasa2-deploy
-          sleep 6
-          pm2 jlist | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{const apps=JSON.parse(s);for(const name of ["hasa2","hasa-oracle-agent"]){const p=apps.find(x=>x.name===name);console.log(name+" status="+(p?.pm2_env?.status||"NOT FOUND")+" restarts="+(p?.pm2_env?.restart_time??"unknown")+" memory_mb="+(p?.monit?.memory==null?"unknown":Math.round(p.monit.memory/1048576)));if(name==="hasa2"&&p?.pm2_env?.status!=="online")process.exitCode=2;}})'
+          echo "DEPLOY_GUARD_PRESENT=$([ -x /home/opc/bin/hasa2-deploy ] && echo yes || echo no)"
+          echo "LOCAL_BRANCH=$(git branch --show-current)"
+          echo "LOCAL_HEAD=$(git rev-parse --short HEAD)"
+          echo "WORKTREE_STATUS_BEGIN"
+          git status --short
+          echo "WORKTREE_STATUS_END"
+          echo "GUARD_CHECKS_BEGIN"
+          grep -nE 'STOP:|exit 1|exit 2|git status|git fetch|LOCAL_AI_BACKUP|UNTRACKED|git bundle|pm2' /home/opc/bin/hasa2-deploy | sed -E 's/[0-9]{8,}/[REDACTED_NUMBER]/g' | head -n 100
+          echo "GUARD_CHECKS_END"
           REMOTE
