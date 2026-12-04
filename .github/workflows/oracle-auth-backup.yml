@@ -1,0 +1,72 @@
+name: Hasa Oracle Auth Backup
+
+on:
+  push:
+    branches:
+      - assistant-workflow
+    paths:
+      - '.github/oracle-control/request.json'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hasa-oracle-auth-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    if: contains(github.event.head_commit.message, 'Oracle auth backup')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout request
+        uses: actions/checkout@v4
+
+      - name: Prepare SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.ORACLE_SSH_PRIVATE_KEY }}
+          SSH_HOST: ${{ secrets.ORACLE_SSH_HOST }}
+          SSH_USER: ${{ secrets.ORACLE_SSH_USER }}
+          SSH_KNOWN_HOSTS: ${{ secrets.ORACLE_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          ACTION="$(jq -r '.action // empty' .github/oracle-control/request.json)"
+          REQUEST_ID="$(jq -r '.request_id // empty' .github/oracle-control/request.json)"
+          test "$ACTION" = "auth-backup"
+          [[ "$REQUEST_ID" =~ ^[A-Za-z0-9-]{1,64}$ ]]
+          test -n "$SSH_PRIVATE_KEY"
+          test -n "$SSH_HOST"
+          test -n "$SSH_USER"
+          install -m 700 -d ~/.ssh
+          printf '%s\\n' "$SSH_PRIVATE_KEY" > ~/.ssh/oracle_key
+          chmod 600 ~/.ssh/oracle_key
+          printf '%s\\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+          ssh -i ~/.ssh/oracle_key -o BatchMode=yes -o StrictHostKeyChecking=yes "$SSH_USER@$SSH_HOST" 'bash -s' <<'REMOTE'
+          set -Eeuo pipefail
+          APP=/home/opc/Hasa_2_bot
+          BACKUPS=/home/opc/hasa-backups
+          AUTH_DIR="$APP/auth_info"
+          test -d "$AUTH_DIR"
+          test -s "$AUTH_DIR/creds.json"
+          REGISTERED="$(node -e 'try{process.stdout.write(require(process.argv[1]).registered?"yes":"no")}catch{process.stdout.write("no")}' "$AUTH_DIR/creds.json")"
+          test "$REGISTERED" = "yes"
+          install -d -m 700 "$BACKUPS"
+          STAMP="$(date +%Y%m%d-%H%M%S)"
+          ARCHIVE="$BACKUPS/hasa2-whatsapp-auth-$STAMP.tar.gz"
+          TMP="$(mktemp "$BACKUPS/.auth-backup.XXXXXX")"
+          trap 'rm -f -- "$TMP"' EXIT
+          ITEMS=(auth_info)
+          if [ -d "$APP/subbot_sessions" ]; then ITEMS+=(subbot_sessions); fi
+          tar -czf "$TMP" -C "$APP" "${ITEMS[@]}"
+          tar -tzf "$TMP" | grep -q '^auth_info/creds.json$'
+          mv -- "$TMP" "$ARCHIVE"
+          trap - EXIT
+          chmod 600 "$ARCHIVE"
+          tar -tzf "$ARCHIVE" >/dev/null
+          echo "AUTH_BACKUP_VERIFIED=YES"
+          echo "AUTH_BACKUP_ARCHIVE=$ARCHIVE"
+          sha256sum "$ARCHIVE" | awk '{print "AUTH_BACKUP_SHA256=" $1}'
+          pm2 jlist | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{for(const p of JSON.parse(s).filter(x=>["hasa2","hasa-oracle-agent"].includes(x.name))){console.log(p.name+" status="+p.pm2_env.status+" restarts="+p.pm2_env.restart_time)}})'
+          REMOTE
