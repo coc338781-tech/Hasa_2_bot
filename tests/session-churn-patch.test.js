@@ -69,10 +69,10 @@ test('short WhatsApp open/close flaps do not reset reconnect backoff', () => {
 })
 
 
-test('Baileys rc14 uses a supported macOS Chrome browser identity', () => {
+test('Baileys rc14 uses an Android phone browser identity for View Once media', () => {
   const index = fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8')
-  assert.match(index, /browser: Browsers\.macOS\(["']Chrome["']\)/)
-  assert.doesNotMatch(index, /browser: \["Mac OS", "Safari", "10\.15\.7"\]/)
+  assert.match(index, /browser: Browsers\\.android\\(["']13["']\\)/)
+  assert.doesNotMatch(index, /browser: Browsers\\.macOS\\(["']Chrome["']\\)/)
 })
 
 test('connection lifecycle logs include timestamps for root-cause diagnosis', () => {
