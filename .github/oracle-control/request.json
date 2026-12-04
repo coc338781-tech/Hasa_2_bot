@@ -1,4 +1,4 @@
 {
-  "action": "auth-audit",
-  "request_id": "hasa-auth-audit-20261204-01"
+  "action": "relink-preflight",
+  "request_id": "hasa-relink-preflight-20261204-01"
 }
