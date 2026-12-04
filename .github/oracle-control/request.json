@@ -1,4 +1,4 @@
 {
-  "action": "agent-audit",
-  "request_id": "hasa-agent-full-audit-20261204-07"
+  "action": "connection-audit",
+  "request_id": "hasa-fix-check-20261204-01"
 }
