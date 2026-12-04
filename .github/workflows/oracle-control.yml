@@ -32,7 +32,7 @@ jobs:
           set -euo pipefail
           ACTION="$(jq -r '.action // empty' .github/oracle-control/request.json)"
           REQUEST_ID="$(jq -r '.request_id // empty' .github/oracle-control/request.json)"
-          case "$ACTION" in status|video-studio-preflight|video-studio-install-font|logs|connection-audit|auth-audit|restart|sshd-restart|oracle-agent-restart|rollback|remove-old|inspect-changes|inspect-index-diff|runtime-audit|inspect-guard-script|inspect-downloader-diff|checkpoint-downloader|patch-deploy-guard|deploy|restore-start|backup-restore-test|crash-audit|pm2-event-audit|access-audit|repair-pm2-startup|disable-unsupported-diagnostics|xvdl-diagnose|dnf-cache-audit|dnf-cache-mitigate|scheduler-audit|remove-stale-cron|inspect-baileys-source|auth-backup) ;; *) echo "Rejected operation"; exit 1 ;; esac
+          case "$ACTION" in status|video-studio-preflight|video-studio-install-font|logs|connection-audit|auth-audit|restart|sshd-restart|oracle-agent-restart|rollback|remove-old|inspect-changes|inspect-index-diff|runtime-audit|inspect-guard-script|inspect-downloader-diff|checkpoint-downloader|patch-deploy-guard|deploy|restore-start|backup-restore-test|crash-audit|pm2-event-audit|access-audit|repair-pm2-startup|disable-unsupported-diagnostics|xvdl-diagnose|dnf-cache-audit|dnf-cache-mitigate|scheduler-audit|remove-stale-cron|inspect-baileys-source|relink-preflight|auth-backup) ;; *) echo "Rejected operation"; exit 1 ;; esac
           [[ "$REQUEST_ID" =~ ^[A-Za-z0-9-]{1,64}$ ]]
           test -n "$SSH_PRIVATE_KEY"
           test -n "$SSH_HOST"
@@ -474,6 +474,18 @@ jobs:
               free -m
               df -h /home/opc
               echo "=== PM2 ==="
+              print_status
+              ;;
+            relink-preflight)
+              echo "Read-only preflight for safe WhatsApp device relink; no auth files changed."
+              node -e 'const fs=require("node:fs");let c={};try{c=JSON.parse(fs.readFileSync("auth_info/creds.json","utf8"))}catch{};const e=fs.existsSync(".env")?fs.readFileSync(".env","utf8"):"";const m=String(c.me?.id||"").split(":")[0].replace(/\\D/g,"");const p=(e.match(/^BOT_PHONE_NUMBER=(.*)$/m)||[])[1]||"";const d=p.replace(/\\D/g,"");console.log("auth_dir="+(fs.existsSync("auth_info")?"present":"missing"));console.log("creds_json="+(fs.existsSync("auth_info/creds.json")?"present":"missing"));console.log("session_registered="+(c.registered===true?"yes":"no"));console.log("creds_me_id_present="+(m?"yes":"no"));console.log("creds_me_id_valid="+(/^[1-9][0-9]{7,14}$/.test(m)?"yes":"no"));console.log("env_bot_phone_present="+(d?"yes":"no"));console.log("env_bot_phone_valid="+(/^[1-9][0-9]{7,14}$/.test(d)?"yes":"no"));'
+              ARCHIVE="$(find "$BACKUPS" -maxdepth 1 -type f -name 'hasa2-whatsapp-auth-*.tar.gz' -printf '%T@ %p\\n' | sort -nr | head -1 | cut -d' ' -f2-)"
+              if [ -n "$ARCHIVE" ]; then
+                echo "auth_backup_archive=present"
+                echo "auth_backup_sha256=$(sha256sum "$ARCHIVE" | awk '{print $1}')"
+              else
+                echo "auth_backup_archive=missing"
+              fi
               print_status
               ;;
             auth-backup)
