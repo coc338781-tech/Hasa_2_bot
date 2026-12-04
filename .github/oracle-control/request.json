@@ -1,4 +1,4 @@
 {
-  "action": "logs",
-  "request_id": "hasa-vv-runtime-diagnostic-20261204-01"
+  "action": "crash-audit",
+  "request_id": "hasa-crash-audit-20261204-02"
 }
