@@ -1,4 +1,4 @@
 {
-  "action": "logs",
-  "request_id": "hasa-status-ack-postdeploy-logs-20261203"
+  "action": "status",
+  "request_id": "hasa-oracle-status-20261204"
 }
