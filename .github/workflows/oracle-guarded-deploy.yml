@@ -59,7 +59,11 @@ jobs:
           echo "WORKTREE_STATUS_BEGIN"
           git status --short
           echo "WORKTREE_STATUS_END"
-          echo "GUARD_CHECKS_BEGIN"
-          grep -nE 'STOP:|exit 1|exit 2|git status|git fetch|LOCAL_AI_BACKUP|UNTRACKED|git bundle|pm2' /home/opc/bin/hasa2-deploy | sed -E 's/[0-9]{8,}/[REDACTED_NUMBER]/g' | head -n 100
-          echo "GUARD_CHECKS_END"
+          echo "GUARD_SCRIPT_BEGIN"
+          sed -n '1,125p' /home/opc/bin/hasa2-deploy | sed -E 's/[0-9]{8,}/[REDACTED_NUMBER]/g'
+          echo "GUARD_SCRIPT_END"
+          echo "UNTRACKED_ALLOWLIST_CHECK"
+          git ls-files --others --exclude-standard | grep -Ev '^(bot_logo[.]jpg|package-lock[.]json|plugins/ai[.]js[.]backup-[0-9]{8}-[0-9]{6})$' || true
+          echo "TRACKED_CHANGE_CHECK"
+          git status --porcelain --untracked-files=no | awk '$2 != "plugins/ai.js" {print}'
           REMOTE
