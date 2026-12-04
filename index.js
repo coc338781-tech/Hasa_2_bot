@@ -61,7 +61,7 @@ function scheduleReconnect(generation, reason) {
   if (shuttingDown || generation !== socketGeneration || reconnectScheduled) return;
   reconnectScheduled = true;
   const delay = getReconnectDelay(reconnectAttempts++, pairingIssued);
-  console.log("Reconnecting in " + Math.round(delay / 1000) + " seconds...");
+  console.log("[" + new Date().toISOString() + "] Reconnecting in " + Math.round(delay / 1000) + " seconds...");
   reconnectTimer = setTimeout(async () => {
     reconnectScheduled = false;
     if (shuttingDown || generation !== socketGeneration) return;
@@ -188,7 +188,7 @@ async function startBot(authState = null) {
           console.log("WhatsApp connection stable; reconnect backoff reset.");
         }
       }, 60_000);
-      console.log("✅ Hasa_2_bot connected. Pairing-code login only.");
+      console.log("[" + new Date().toISOString() + "] ✅ Hasa_2_bot connected. Pairing-code login only.");
       if (config.autoStatusSeen) void statusRecovery.flush(sock);
       void plugins.onConnection?.(sock, config).catch(error => console.error("Plugin connection hook failed:", error.message));
       if (restoredSubbotsGeneration !== generation) {
@@ -208,8 +208,9 @@ async function startBot(authState = null) {
         (disconnectError ? new Boom(disconnectError).output?.statusCode : undefined);
       const payload = disconnectError?.output?.payload || {};
       const data = disconnectError?.data || {};
-      console.log("WhatsApp connection closed:", code ?? "unknown");
+      console.log("[" + new Date().toISOString() + "] WhatsApp connection closed:", code ?? "unknown");
       console.error("Disconnect details:", JSON.stringify({
+        timestamp: new Date().toISOString(),
         message: disconnectError?.message,
         statusCode: code,
         payload,
