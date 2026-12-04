@@ -19,6 +19,7 @@ import { PersistentMessageCache } from "./lib/message-cache.js";
 import { isMessageAllowedByMode } from "./lib/bot-mode.js";
 import { restoreSubbots } from "./lib/subbot-manager.js";
 import { createStatusRecovery } from "./lib/status-recovery.js";
+import { getReconnectDelay } from "./lib/reconnect-policy.js";
 
 const logger = pino({ level: process.env.LOG_LEVEL || "silent" });
 const authDir = "./auth_info";
@@ -59,7 +60,7 @@ function isTerminalWhatsAppDisconnect(code, error) {
 function scheduleReconnect(generation, reason) {
   if (shuttingDown || generation !== socketGeneration || reconnectScheduled) return;
   reconnectScheduled = true;
-  const delay = Math.min(120_000, (pairingIssued ? 10_000 : 5_000) * (2 ** Math.min(reconnectAttempts++, 5)));
+  const delay = getReconnectDelay(reconnectAttempts++, pairingIssued);
   console.log("Reconnecting in " + Math.round(delay / 1000) + " seconds...");
   reconnectTimer = setTimeout(async () => {
     reconnectScheduled = false;
