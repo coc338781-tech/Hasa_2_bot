@@ -491,7 +491,7 @@ jobs:
               trap 'rm -f -- "$TMP"' EXIT
               tar -czf "$TMP" -C "$APP" auth_info
               chmod 600 "$TMP"
-              tar -tzf "$TMP" | grep -q '^auth_info/creds.json
+              tar -tzf "$TMP" | grep -q '^auth_info/creds.json$'
               for DIR in "$APP/auth_info" "$APP/subbot_sessions"; do
                 echo "--- $(basename "$DIR") ---"
                 if [ -d "$DIR" ]; then
