@@ -67,7 +67,17 @@ jobs:
           ITEMS=(auth_info)
           if [ -d "$APP/subbot_sessions" ]; then ITEMS+=(subbot_sessions); fi
           tar -czf "$TMP" -C "$APP" "${ITEMS[@]}"
-          tar -tzf "$TMP" | grep -q '^auth_info/creds.json$'
+          tar -tzf "$TMP" > "$TMP.list"
+          grep -q '^auth_info/creds.json          trap - EXIT
+          chmod 600 "$ARCHIVE"
+          tar -tzf "$ARCHIVE" >/dev/null
+          echo "AUTH_BACKUP_VERIFIED=YES"
+          echo "AUTH_BACKUP_ARCHIVE=$ARCHIVE"
+          sha256sum "$ARCHIVE" | awk '{print "AUTH_BACKUP_SHA256=" $1}'
+          pm2 jlist | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{for(const p of JSON.parse(s).filter(x=>["hasa2","hasa-oracle-agent"].includes(x.name))){console.log(p.name+" status="+p.pm2_env.status+" restarts="+p.pm2_env.restart_time)}})'
+          REMOTE
+ "$TMP.list"
+          rm -f -- "$TMP.list"
           mv -- "$TMP" "$ARCHIVE"
           trap - EXIT
           chmod 600 "$ARCHIVE"
