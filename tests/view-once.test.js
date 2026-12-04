@@ -222,6 +222,28 @@ test("recovers cached View Once media when quoted wrapper is stripped", () => {
   assert.equal(found.media, originalMedia);
 });
 
+test("recovers latest same-chat View Once across Baileys PN/LID aliases", () => {
+  const media = {
+    mimetype: "image/jpeg",
+    mediaKey: Buffer.from("alias-fallback"),
+    url: "https://mmg.whatsapp.net/pn-lid-alias"
+  };
+  const message = {
+    key: { remoteJid: "12345@lid", remoteJidAlt: "12345@s.whatsapp.net" },
+    message: { extendedTextMessage: { text: ".vv" } }
+  };
+  const cache = new Map([[
+    "12345@s.whatsapp.net:alias-view-once",
+    {
+      key: { remoteJid: "12345@s.whatsapp.net", id: "alias-view-once" },
+      message: { viewOnceMessageV2: { message: { imageMessage: media } } }
+    }
+  ]]);
+  const found = findQuotedViewOnceMedia(message, cache);
+  assert.equal(found.kind, "image");
+  assert.equal(found.media, media);
+});
+
 test("recovers latest same-chat View Once when WhatsApp omits all reply context", () => {
   const media = {
     mimetype: "image/jpeg",
