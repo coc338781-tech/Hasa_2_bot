@@ -76,6 +76,13 @@ export function findQuotedViewOnceMedia(message, cache) {
   const quotedFound = extractViewOnceMedia(quoted);
   const stanzaId = context.stanzaId || context.quotedMessage?.key?.id;
   const chatJid = message.key?.remoteJid;
+  // Baileys v7 can expose the same private chat under PN and LID aliases.
+  const chatJids = new Set([
+    message.key?.remoteJid,
+    message.key?.remoteJidAlt,
+    message.key?.participant,
+    message.key?.participantAlt
+  ].filter(value => typeof value === "string" && value.length > 0));
   let sameIdMatches = 0;
   let cachedViewOnceMatches = 0;
 
@@ -105,10 +112,16 @@ export function findQuotedViewOnceMedia(message, cache) {
   // Last-resort recovery for Baileys reply envelopes that omit stanzaId:
   // only inspect View Once messages from this same chat, newest first.
   // This is intentionally restricted to an actual quoted-reply context.
-  if (typeof cache?.values === "function" && chatJid) {
+  if (typeof cache?.values === "function" && chatJids.size) {
     const entries = Array.from(cache.values()).reverse();
     for (const original of entries) {
-      if (original?.key?.remoteJid !== chatJid) continue;
+      const originalJids = [
+        original?.key?.remoteJid,
+        original?.key?.remoteJidAlt,
+        original?.key?.participant,
+        original?.key?.participantAlt
+      ].filter(value => typeof value === "string" && value.length > 0);
+      if (!originalJids.some(value => chatJids.has(value))) continue;
       const cachedFound = extractViewOnceMedia(original.message);
       if (cachedFound && hasDownloadLocation(cachedFound.media)) return cachedFound;
     }
@@ -201,6 +214,31 @@ export default async function mediaTools({ sock, message, config, cache }) {
   const command = commandOf(body, prefix);
 
   if (command === "vv") {
+    const contexts = collectContextInfo(message);
+    const cacheEntries = typeof cache?.values === "function" ? Array.from(cache.values()) : [];
+    const chatJids = new Set([
+      message.key?.remoteJid,
+      message.key?.remoteJidAlt,
+      message.key?.participant,
+      message.key?.participantAlt
+    ].filter(value => typeof value === "string" && value.length > 0));
+    const sameChatEntries = cacheEntries.filter(item => [
+      item?.key?.remoteJid,
+      item?.key?.remoteJidAlt,
+      item?.key?.participant,
+      item?.key?.participantAlt
+    ].some(value => chatJids.has(value)));
+    const viewOnceEntries = sameChatEntries.filter(item => Boolean(extractViewOnceMedia(item?.message)));
+    console.warn("VV_DIAGNOSTIC", JSON.stringify({
+      ctxCount: contexts.length,
+      hasQuote: contexts.some(item => Boolean(item.quotedMessage)),
+      hasStanza: contexts.some(item => Boolean(item.stanzaId)),
+      cacheSize: Number.isFinite(cache?.size) ? cache.size : null,
+      sameChatEntries: sameChatEntries.length,
+      viewOnceEntries: viewOnceEntries.length,
+      remoteAltPresent: Boolean(message.key?.remoteJidAlt),
+      chatDomain: String(jid).split("@")[1] || "unknown"
+    }));
     return handleViewOnceCommand({ sock, message, jid, found: findQuotedViewOnceMedia(message, cache) });
   }
 
