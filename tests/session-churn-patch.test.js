@@ -67,3 +67,10 @@ test('short WhatsApp open/close flaps do not reset reconnect backoff', () => {
   assert.match(index, /getReconnectDelay/)
   assert.match(index, /clearTimeout\(stableConnectionTimer\)/)
 })
+
+
+test('Baileys rc14 uses a supported macOS Chrome browser identity', () => {
+  const index = fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8')
+  assert.match(index, /browser: Browsers\.macOS\(["']Chrome["']\)/)
+  assert.doesNotMatch(index, /browser: \["Mac OS", "Safari", "10\.15\.7"\]/)
+})
