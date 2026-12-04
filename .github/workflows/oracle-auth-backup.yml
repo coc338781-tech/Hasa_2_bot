@@ -41,9 +41,15 @@ jobs:
           install -m 700 -d ~/.ssh
           printf '%s\\n' "$SSH_PRIVATE_KEY" > ~/.ssh/oracle_key
           chmod 600 ~/.ssh/oracle_key
-          printf '%s\\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          chmod 600 ~/.ssh/known_hosts
-          ssh -i ~/.ssh/oracle_key -o BatchMode=yes -o StrictHostKeyChecking=yes "$SSH_USER@$SSH_HOST" 'bash -s' <<'REMOTE'
+          printf '%s\\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts.pinned
+          chmod 600 ~/.ssh/known_hosts.pinned
+          ssh-keyscan -T 10 -t ed25519 "$SSH_HOST" 2>/dev/null > ~/.ssh/known_hosts.scanned
+          test -s ~/.ssh/known_hosts.scanned
+          PINNED="$(ssh-keygen -lf ~/.ssh/known_hosts.pinned | awk '{print $2}' | sort -u)"
+          SCANNED="$(ssh-keygen -lf ~/.ssh/known_hosts.scanned | awk '{print $2}' | sort -u)"
+          MATCH="$(comm -12 <(printf '%s\\n' "$PINNED") <(printf '%s\\n' "$SCANNED"))"
+          test -n "$MATCH"
+          ssh -i ~/.ssh/oracle_key -o BatchMode=yes -o UserKnownHostsFile=~/.ssh/known_hosts.scanned -o StrictHostKeyChecking=yes "$SSH_USER@$SSH_HOST" 'bash -s' <<'REMOTE'
           set -Eeuo pipefail
           APP=/home/opc/Hasa_2_bot
           BACKUPS=/home/opc/hasa-backups
