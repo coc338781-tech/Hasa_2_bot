@@ -257,7 +257,7 @@ if (sendSource.includes(sessionMarker)) {
 // stanzas, and decrypt encrypted group-status stanzas as normal messages.
 const recvFile = join(libDir, 'Socket', 'messages-recv.js')
 if (!fs.existsSync(recvFile)) {
-  throw new Error(\`Baileys messages-recv module not found: \${recvFile}\`)
+  throw new Error('Baileys messages-recv module not found: ' + recvFile)
 }
 
 let recvSource = fs.readFileSync(recvFile, 'utf8')
