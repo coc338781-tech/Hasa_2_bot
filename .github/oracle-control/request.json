@@ -1,4 +1,1 @@
-{
-  "action": "connection-audit",
-  "request_id": "hasa-connection-audit-live-20261204-1307"
-}
+{"action":"deploy","request_id":"hasa-reconnect-backoff-deploy-20261204"}
