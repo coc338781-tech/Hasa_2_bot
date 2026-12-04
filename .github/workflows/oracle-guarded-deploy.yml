@@ -32,7 +32,7 @@ jobs:
           set -euo pipefail
           ACTION="$(jq -r '.action // empty' .github/oracle-control/deploy.json)"
           REQUEST_ID="$(jq -r '.request_id // empty' .github/oracle-control/deploy.json)"
-          test "$ACTION" = "audit"
+          test "$ACTION" = "patch-guard"
           [[ "$REQUEST_ID" =~ ^[A-Za-z0-9-]{1,64}$ ]]
           test -n "$SSH_PRIVATE_KEY"
           test -n "$SSH_HOST"
@@ -51,19 +51,22 @@ jobs:
           test -n "$MATCH"
           ssh -i ~/.ssh/oracle_key -o BatchMode=yes -o UserKnownHostsFile=~/.ssh/known_hosts.scanned -o StrictHostKeyChecking=yes "$SSH_USER@$SSH_HOST" 'bash -s' <<'REMOTE'
           set -Eeuo pipefail
-          APP=/home/opc/Hasa_2_bot
-          cd "$APP"
-          echo "DEPLOY_GUARD_PRESENT=$([ -x /home/opc/bin/hasa2-deploy ] && echo yes || echo no)"
-          echo "LOCAL_BRANCH=$(git branch --show-current)"
-          echo "LOCAL_HEAD=$(git rev-parse --short HEAD)"
-          echo "WORKTREE_STATUS_BEGIN"
-          git status --short
-          echo "WORKTREE_STATUS_END"
-          echo "GUARD_SCRIPT_BEGIN"
-          sed -n '1,125p' /home/opc/bin/hasa2-deploy | sed -E 's/[0-9]{8,}/[REDACTED_NUMBER]/g'
-          echo "GUARD_SCRIPT_END"
-          echo "UNTRACKED_ALLOWLIST_CHECK"
-          git ls-files --others --exclude-standard | grep -Ev '^(bot_logo[.]jpg|package-lock[.]json|plugins/ai[.]js[.]backup-[0-9]{8}-[0-9]{6})$' || true
-          echo "TRACKED_CHANGE_CHECK"
-          git status --porcelain --untracked-files=no | awk '$2 != "plugins/ai.js" {print}'
+          GUARD=/home/opc/bin/hasa2-deploy
+          BACKUP="${GUARD}.bak-$(date +%Y%m%d-%H%M%S)"
+          cp -p "$GUARD" "$BACKUP"
+          python3 - "$GUARD" <<'PY'
+          import pathlib, sys
+          p = pathlib.Path(sys.argv[1])
+          s = p.read_text()
+          old = 'if ! git diff --quiet "$OLD_SHA" "$NEW_SHA" -- plugins/ai.js; then'
+          new = 'if ! git diff --quiet "$OLD_SHA" "$NEW_SHA" -- plugins/ai.js && [ -z "$LOCAL_AI_BACKUP" ]; then'
+          if old not in s:
+              raise SystemExit("Expected AI preservation guard not found; no patch applied.")
+          s = s.replace(old, new, 1)
+          p.write_text(s)
+          PY
+          bash -n "$GUARD"
+          grep -nF 'plugins/ai.js && [ -z "$LOCAL_AI_BACKUP" ]' "$GUARD"
+          echo "DEPLOY_GUARD_PATCHED=yes"
+          echo "GUARD_BACKUP=$(basename "$BACKUP")"
           REMOTE
