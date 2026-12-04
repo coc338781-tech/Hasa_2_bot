@@ -1,4 +1,4 @@
 {
-  "action": "connection-audit",
-  "request_id": "hasa-connection-audit-20261204"
+  "action": "inspect-guard-script",
+  "request_id": "hasa-inspect-deploy-guard-before-statusfix-20261204"
 }
