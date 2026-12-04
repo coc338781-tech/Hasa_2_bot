@@ -39,16 +39,16 @@ jobs:
           test -n "$SSH_HOST"
           test -n "$SSH_USER"
           install -m 700 -d ~/.ssh
-          printf '%s\\n' "$SSH_PRIVATE_KEY" > ~/.ssh/oracle_key
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/oracle_key
           chmod 600 ~/.ssh/oracle_key
-          printf '%s\\n' "$SSH_KNOWN_HOSTS" | awk 'NF >= 3 && $2 ~ /^(ssh-|ecdsa-)/ {print $2, $3} NF == 2 && $1 ~ /^(ssh-|ecdsa-)/ {print $1, $2}' > ~/.ssh/known_hosts.pinned.pub
+          printf '%s\n' "$SSH_KNOWN_HOSTS" | awk 'NF >= 3 && $2 ~ /^(ssh-|ecdsa-)/ {print $2, $3} NF == 2 && $1 ~ /^(ssh-|ecdsa-)/ {print $1, $2}' > ~/.ssh/known_hosts.pinned.pub
           chmod 600 ~/.ssh/known_hosts.pinned.pub
           test -s ~/.ssh/known_hosts.pinned.pub
           ssh-keyscan -T 10 -t ed25519 "$SSH_HOST" 2>/dev/null > ~/.ssh/known_hosts.scanned
           test -s ~/.ssh/known_hosts.scanned
           PINNED="$(ssh-keygen -lf ~/.ssh/known_hosts.pinned.pub | awk '{print $2}' | sort -u)"
           SCANNED="$(ssh-keygen -lf ~/.ssh/known_hosts.scanned | awk '{print $2}' | sort -u)"
-          MATCH="$(comm -12 <(printf '%s\\n' "$PINNED") <(printf '%s\\n' "$SCANNED"))"
+          MATCH="$(comm -12 <(printf '%s\n' "$PINNED") <(printf '%s\n' "$SCANNED"))"
           test -n "$MATCH"
           ssh -i ~/.ssh/oracle_key -o BatchMode=yes -o UserKnownHostsFile=~/.ssh/known_hosts.scanned -o StrictHostKeyChecking=yes "$SSH_USER@$SSH_HOST" 'bash -s' <<'REMOTE'
           set -Eeuo pipefail
