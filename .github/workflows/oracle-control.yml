@@ -337,6 +337,13 @@ jobs:
               pm2 jlist | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{for(const n of ["hasa2","hasa-oracle-agent"]){const p=JSON.parse(s).find(x=>x.name===n);if(!p){console.log(n+": NOT FOUND");continue;}const e=p.pm2_env||{};console.log(JSON.stringify({name:n,pid:p.pid,pm_exec_path:e.pm_exec_path,pm_cwd:e.pm_cwd,pm_exec_args:e.pm_exec_args,script:e.script,interpreter:e.exec_interpreter,autorestart:e.autorestart,cron_restart:e.cron_restart,restart_delay:e.restart_delay},null,2));}});'
               echo "--- Relevant process tree ---"
               ps -eo pid,ppid,user,etimes,stat,args --sort=ppid | grep -Ei 'hasa|pm2|node|npm|watchdog|agent' | grep -v grep | tail -n 100 || true
+              echo "--- Oracle agent controller implementation (secret values redacted) ---"
+              AGENT="$HOME/.local/share/hasa-oracle-agent/agent.mjs"
+              if [ -s "$AGENT" ]; then
+                sed -n '1,240p' "$AGENT" | sed -E 's/(token|secret|password|authorization)([[:space:]]*[:=][[:space:]]*)[^,;[:space:]]+/\\1\\2[REDACTED]/Ig'
+              fi
+              echo "--- Recent explicit bot shutdown markers ---"
+              grep -n -F 'Stopping Hasa_2_bot' "$HOME/.pm2/logs/hasa2-out.log" | tail -n 30 || true
               echo "--- Oracle agent restart-related source lines ---"
               AGENT="$HOME/.local/share/hasa-oracle-agent/agent.mjs"
               if [ -s "$AGENT" ]; then
