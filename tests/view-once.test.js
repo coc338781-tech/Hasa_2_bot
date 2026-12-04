@@ -222,6 +222,28 @@ test("recovers cached View Once media when quoted wrapper is stripped", () => {
   assert.equal(found.media, originalMedia);
 });
 
+test("recovers latest same-chat View Once when WhatsApp omits all reply context", () => {
+  const media = {
+    mimetype: "image/jpeg",
+    mediaKey: Buffer.from("contextless-fallback"),
+    url: "https://mmg.whatsapp.net/contextless-fallback"
+  };
+  const message = {
+    key: { remoteJid: "test@s.whatsapp.net" },
+    message: { extendedTextMessage: { text: ".Vv" } }
+  };
+  const cache = new Map([[
+    "test@s.whatsapp.net:latest-view-once",
+    {
+      key: { remoteJid: "test@s.whatsapp.net", id: "latest-view-once" },
+      message: { viewOnceMessageV2: { message: { imageMessage: media } } }
+    }
+  ]]);
+  const found = findQuotedViewOnceMedia(message, cache);
+  assert.equal(found.kind, "image");
+  assert.equal(found.media, media);
+});
+
 test("does not return a reduced quoted media payload without download location", () => {
   const found = findQuotedViewOnceMedia(replyTo({
     viewOnceMessageV2: {
