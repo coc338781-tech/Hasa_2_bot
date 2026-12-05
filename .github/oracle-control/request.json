@@ -1,4 +1,4 @@
 {
-  "action": "deploy",
-  "request_id": "hasa-deploy-pairing-20261205-14"
+  "action": "status",
+  "request_id": "hasa-postdeploy-status-20261205-15"
 }
