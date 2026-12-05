@@ -32,7 +32,7 @@ jobs:
           set -euo pipefail
           ACTION="$(jq -r '.action // empty' .github/oracle-control/request.json)"
           REQUEST_ID="$(jq -r '.request_id // empty' .github/oracle-control/request.json)"
-          case "$ACTION" in pairing-code|status|agent-audit|video-studio-preflight|video-studio-install-font|logs|connection-audit|auth-audit|restart|sshd-restart|oracle-agent-restart|rollback|remove-old|inspect-changes|inspect-index-diff|runtime-audit|inspect-guard-script|inspect-downloader-diff|checkpoint-downloader|patch-deploy-guard|deploy|restore-start|backup-restore-test|crash-audit|pm2-event-audit|access-audit|repair-pm2-startup|disable-unsupported-diagnostics|xvdl-diagnose|dnf-cache-audit|dnf-cache-mitigate|scheduler-audit|remove-stale-cron|inspect-baileys-source|relink-preflight|auth-backup) ;; *) echo "Rejected operation"; exit 1 ;; esac
+          case "$ACTION" in fresh-relink|pairing-code|status|agent-audit|video-studio-preflight|video-studio-install-font|logs|connection-audit|auth-audit|restart|sshd-restart|oracle-agent-restart|rollback|remove-old|inspect-changes|inspect-index-diff|runtime-audit|inspect-guard-script|inspect-downloader-diff|checkpoint-downloader|patch-deploy-guard|deploy|restore-start|backup-restore-test|crash-audit|pm2-event-audit|access-audit|repair-pm2-startup|disable-unsupported-diagnostics|xvdl-diagnose|dnf-cache-audit|dnf-cache-mitigate|scheduler-audit|remove-stale-cron|inspect-baileys-source|relink-preflight|auth-backup) ;; *) echo "Rejected operation"; exit 1 ;; esac
           [[ "$REQUEST_ID" =~ ^[A-Za-z0-9-]{1,64}$ ]]
           test -n "$SSH_PRIVATE_KEY"
           test -n "$SSH_HOST"
@@ -936,6 +936,216 @@ jobs:
               pm2 jlist | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{const p=JSON.parse(s).find(x=>x.name==="hasa-oracle-agent");console.log("hasa-oracle-agent="+(p?.pm2_env?.status||"NOT FOUND"));if(!p||p.pm2_env?.status!=="online")process.exit(2);});'
               pm2 save
               print_status
+              ;;
+            fresh-relink)
+              echo "Fresh WhatsApp relink: preserve old auth in protected backup, then request a new phone-number pairing code."
+              PHONE="$(sed -n 's/^BOT_PHONE_NUMBER=//p' .env | tail -n 1 | tr -d '\r"' | tr -cd '0-9')"
+              if ! [[ "$PHONE" =~ ^[1-9][0-9]{7,14}$ ]]; then
+                echo "STOP: BOT_PHONE_NUMBER is missing or invalid; no auth changes made."
+                exit 3
+              fi
+              test -d auth_info
+              test -s auth_info/creds.json
+              mkdir -p "$BACKUPS"
+              chmod 700 "$BACKUPS"
+              STAMP="$(date +%Y%m%d-%H%M%S)"
+              ARCHIVE="$BACKUPS/hasa2-whatsapp-auth-$STAMP.tar.gz"
+              tar -czf "$ARCHIVE" -C "$APP" auth_info
+              chmod 600 "$ARCHIVE"
+              tar -tzf "$ARCHIVE" | grep -q '^auth_info/creds.json              echo "One-time WhatsApp relink code request; auth files are preserved."
+              REGISTERED="$(node -e 'try{process.stdout.write(require("./auth_info/creds.json").registered?"yes":"no")}catch{process.stdout.write("no")}')"
+              if [ "$REGISTERED" = "yes" ]; then
+                echo "STOP: current auth reports registered=yes; refusing to issue a new pairing code."
+                exit 2
+              fi
+              PHONE="$(sed -n 's/^BOT_PHONE_NUMBER=//p' .env | tail -n 1 | tr -d '\r\"' | tr -cd '0-9')"
+              if ! [[ "$PHONE" =~ ^[1-9][0-9]{7,14}$ ]]; then
+                echo "STOP: BOT_PHONE_NUMBER in .env is missing or invalid; no restart performed."
+                exit 3
+              fi
+              OUT="$HOME/.pm2/logs/hasa2-out.log"
+              ERR="$HOME/.pm2/logs/hasa2-error.log"
+              OUT_START="$(wc -l < "$OUT" 2>/dev/null || echo 0)"
+              ERR_START="$(wc -l < "$ERR" 2>/dev/null || echo 0)"
+              echo "Phone configuration: valid (number hidden)"
+              echo "Restarting only hasa2 to request a fresh pairing code; auth_info remains untouched."
+              pm2 restart hasa2 --update-env
+              CODE=""
+              for n in $(seq 1 30); do
+                sleep 2
+                CODE="$(tail -n +$((OUT_START+1)) "$OUT" 2>/dev/null | grep -Eo 'PAIRING CODE: [0-9]{4}-[0-9]{4}' | tail -n 1 | sed 's/PAIRING CODE: //' || true)"
+                [ -n "$CODE" ] && break
+                if grep -q 'Pairing code error:' <(tail -n +$((ERR_START+1)) "$ERR" 2>/dev/null); then
+                  echo "PAIRING_CODE_REQUEST_FAILED"
+                  tail -n +$((ERR_START+1)) "$ERR" | grep -E 'Pairing code error:|websocket did not open' | tail -n 3
+                  exit 4
+                fi
+              done
+              if [ -n "$CODE" ]; then
+                echo "FRESH_PAIRING_CODE=$CODE"
+                echo "Enter it immediately in WhatsApp > Linked devices > Link a device > Link with phone number instead."
+                echo "AUTH_FILES_CHANGED=NO"
+                print_status
+              else
+                echo "PAIRING_CODE_NOT_EMITTED_WITHIN_60_SECONDS"
+                tail -n +$((OUT_START+1)) "$OUT" 2>/dev/null | grep -Ei 'connecting|connection closed|PAIRING CODE|connected' | tail -n 15 || true
+                tail -n +$((ERR_START+1)) "$ERR" 2>/dev/null | grep -Ei 'pairing|websocket|401|error' | tail -n 15 || true
+                exit 5
+              fi
+              ;;
+            remove-old)
+              # Only remove the known legacy PM2 app; refuse if its script path differs.
+              OLD_SCRIPT="$(pm2 jlist | node -e '
+                let s = "";
+                process.stdin.on("data", d => s += d);
+                process.stdin.on("end", () => {
+                  const p = JSON.parse(s).find(x => x.name === "hasamd");
+                  console.log(p && p.pm2_env ? (p.pm2_env.pm_exec_path || "") : "NOT_FOUND");
+                });
+              ')"
+              if [ "$OLD_SCRIPT" != "NOT_FOUND" ] && [ "$OLD_SCRIPT" != "/home/opc/HASA-MD_next-Bot/index.js" ]; then
+                echo "Refusing removal: legacy PM2 script path did not match the expected old bot."
+                exit 1
+              fi
+              mkdir -p "$BACKUPS"
+              if [ -d /home/opc/HASA-MD_next-Bot ]; then
+                ARCHIVE="$BACKUPS/legacy-HASA-MD_next-Bot-$(date +%Y%m%d-%H%M%S).tar.gz"
+                tar -czf "$ARCHIVE" -C /home/opc HASA-MD_next-Bot
+                echo "Legacy bot archive created: $ARCHIVE"
+              fi
+              if [ "$OLD_SCRIPT" != "NOT_FOUND" ]; then
+                pm2 stop hasamd
+                pm2 delete hasamd
+              fi
+              if [ -d /home/opc/HASA-MD_next-Bot ]; then
+                rm -rf -- /home/opc/HASA-MD_next-Bot
+              fi
+              pm2 save
+              echo "Legacy hasamd process removed."
+              if pm2 jlist | node -e '
+                let s = "";
+                process.stdin.on("data", d => s += d);
+                process.stdin.on("end", () => {
+                  const p = JSON.parse(s).find(x => x.name === "hasa2");
+                  if (!p || !p.pm2_env || p.pm2_env.status !== "online") process.exitCode = 1;
+                });
+              '; then
+                echo "New hasa2 process remains online."
+              else
+                echo "ERROR: new hasa2 process is not online."
+                exit 1
+              fi
+              pm2 status
+              ;;
+            rollback)
+              test -s "$BACKUPS/last-good-commit"
+              TARGET="$(cat "$BACKUPS/last-good-commit")"
+              CURRENT="$(git rev-parse HEAD)"
+              git cat-file -e "$TARGET^{commit}"
+              printf '%s\n' "$CURRENT" > "$BACKUPS/last-good-commit"
+              git reset --hard "$TARGET"
+              npm install --no-audit --no-fund
+              npm run check
+              pm2 restart hasa2 --update-env
+              sleep 8
+              print_status
+              echo "Rolled back to: $(git rev-parse --short HEAD)"
+              ;;
+          esac
+          SCRIPT
+          )"
+          REMOTE_EXIT=255
+          RESULT=""
+          for attempt in 1 2 3; do
+            echo "Oracle SSH attempt $attempt/3"
+            set +e
+            RESULT="$(printf '%s\n' "$REMOTE_SCRIPT" | ssh -i ~/.ssh/oracle_key -o BatchMode=yes -o ConnectTimeout=25 -o ConnectionAttempts=2 -o ServerAliveInterval=15 -o ServerAliveCountMax=2 "$SSH_USER@$SSH_HOST" "ACTION='$ACTION' REQUEST_ID='$REQUEST_ID' bash -s" 2>&1)"
+            REMOTE_EXIT=$?
+            set -e
+            if [ "$REMOTE_EXIT" -eq 0 ]; then
+              break
+            fi
+            case "$RESULT" in
+              *"Connection timed out"*|*"banner exchange"*|*"Connection refused"*|*"Connection reset by peer"*|*"kex_exchange_identification"*|*"No route to host"*|*"Operation timed out"*)
+                if [ "$attempt" -lt 3 ]; then
+                  echo "Transient SSH transport failure; waiting 10 seconds before retry."
+                  sleep 10
+                fi
+                ;;
+              *)
+                echo "Remote command failed for a non-transport reason; not retrying."
+                break
+                ;;
+            esac
+          done
+          echo "Remote operation exit code: $REMOTE_EXIT"
+          echo "exit_code=$REMOTE_EXIT" >> "$GITHUB_OUTPUT"
+          {
+            echo 'result<<ORACLE_RESULT'
+            printf '%s\\n' "$RESULT"
+            echo "Remote operation exit code: $REMOTE_EXIT"
+            echo 'ORACLE_RESULT'
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Send result to private report repository
+        env:
+          REPORT_TOKEN: ${{ secrets.BOT_TEST_REPORT_TOKEN }}
+          REPORT_REPO: ${{ secrets.BOT_TEST_REPORT_REPO }}
+          RESULT: ${{ steps.oracle.outputs.result }}
+        run: |
+          set -euo pipefail
+          test -n "$REPORT_TOKEN"
+          test -n "$REPORT_REPO"
+          TITLE="Oracle $ACTION report [$REQUEST_ID]"
+          BODY="$(printf 'Operation: %s\nRequest: %s\n\n%s' "$ACTION" "$REQUEST_ID" "$RESULT")"
+          JSON="$(jq -n --arg title "$TITLE" --arg body "$BODY" '{title:$title,body:$body}')"
+          RESPONSE="$(curl --fail-with-body --silent --show-error -X POST "https://api.github.com/repos/$REPORT_REPO/issues" -H "Accept: application/vnd.github+json" -H "Authorization: Bearer $REPORT_TOKEN" -H "X-GitHub-Api-Version: 2022-11-28" -H "Content-Type: application/json" -d "$JSON")"
+          URL="$(printf '%s' "$RESPONSE" | jq -r '.html_url // empty')"
+          test -n "$URL"
+          echo "Private Oracle report created."
+
+      - name: Mark remote operation failures correctly
+        if: steps.oracle.outputs.exit_code != '0'
+        shell: bash
+        run: |
+          echo "::error::Oracle remote operation failed with exit code ${{ steps.oracle.outputs.exit_code }}. See the private report created above."
+          exit 1
+
+              sha256sum "$ARCHIVE" | awk '{print "AUTH_BACKUP_SHA256=" $1}'
+              echo "AUTH_BACKUP_ARCHIVE=$ARCHIVE"
+              echo "AUTH_BACKUP_VERIFIED=YES"
+              OLD_AUTH="$APP/auth_info.rejected-$STAMP"
+              mv "$APP/auth_info" "$OLD_AUTH"
+              mkdir -m 700 "$APP/auth_info"
+              OUT="$HOME/.pm2/logs/hasa2-out.log"
+              ERR="$HOME/.pm2/logs/hasa2-error.log"
+              OUT_START="$(wc -l < "$OUT" 2>/dev/null || echo 0)"
+              ERR_START="$(wc -l < "$ERR" 2>/dev/null || echo 0)"
+              echo "Old auth preserved at: $OLD_AUTH"
+              echo "Restarting only hasa2 with a clean, unregistered auth directory."
+              pm2 restart hasa2 --update-env
+              CODE=""
+              for n in $(seq 1 45); do
+                sleep 2
+                CODE="$(tail -n +$((OUT_START+1)) "$OUT" 2>/dev/null | grep -Eo 'PAIRING CODE: [0-9]{4}-[0-9]{4}' | tail -n 1 | sed 's/PAIRING CODE: //' || true)"
+                [ -n "$CODE" ] && break
+                if grep -q 'Pairing code error:' <(tail -n +$((ERR_START+1)) "$ERR" 2>/dev/null); then
+                  echo "PAIRING_CODE_REQUEST_FAILED"
+                  tail -n +$((ERR_START+1)) "$ERR" | grep -E 'Pairing code error:|websocket did not open' | tail -n 5
+                  exit 4
+                fi
+              done
+              if [ -n "$CODE" ]; then
+                echo "FRESH_PAIRING_CODE=$CODE"
+                echo "Enter immediately in WhatsApp > Linked devices > Link a device > Link with phone number instead."
+                echo "OLD_AUTH_PRESERVED=YES"
+                print_status
+              else
+                echo "PAIRING_CODE_NOT_EMITTED_WITHIN_90_SECONDS"
+                tail -n +$((OUT_START+1)) "$OUT" 2>/dev/null | grep -Ei 'connecting|connection closed|PAIRING CODE|connected' | tail -n 20 || true
+                tail -n +$((ERR_START+1)) "$ERR" 2>/dev/null | grep -Ei 'pairing|websocket|401|error' | tail -n 20 || true
+                exit 5
+              fi
               ;;
             pairing-code)
               echo "One-time WhatsApp relink code request; auth files are preserved."
