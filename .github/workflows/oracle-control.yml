@@ -371,6 +371,25 @@ jobs:
                   done
                 fi
               fi
+              echo "--- Active systemd service restart policies ---"
+              while read -r unit _; do
+                [ -n "$unit" ] || continue
+                restart="$(systemctl show "$unit" -p Restart --value --no-pager 2>/dev/null || true)"
+                execstart="$(systemctl show "$unit" -p ExecStart --value --no-pager 2>/dev/null || true)"
+                fragment="$(systemctl show "$unit" -p FragmentPath --value --no-pager 2>/dev/null || true)"
+                case "$restart:$execstart" in
+                  no:*|:*" "*) ;;
+                esac
+                if [ "$restart" != "no" ] || printf '%s' "$execstart" | grep -Eqi 'watch|supervis|restart|kill|pm2|hasa|node|npm|python|bash|sh -c'; then
+                  printf '%s | Restart=%s | ExecStart=%s | UnitFile=%s\\n' "$unit" "$restart" "$execstart" "$fragment"
+                fi
+              done < <(systemctl list-units --type=service --state=running --no-legend --no-pager 2>/dev/null)
+              echo "--- Candidate controller scripts outside project home ---"
+              for d in /usr/local/bin /usr/local/sbin /opt /etc/systemd/system /etc/cron.d; do
+                if [ -d "$d" ]; then
+                  find "$d" -maxdepth 3 -type f 2>/dev/null | grep -Ei 'watch|supervis|restart|hasa|bot|pm2|oracle' | head -n 100 || true
+                fi
+              done
               echo "--- System reboot / OOM evidence ---"
               (journalctl -k --no-pager 2>/dev/null | grep -Ei 'out of memory|oom-kill|killed process' | tail -n 25 || true)
               (last -x 2>/dev/null | head -n 12 || true)
