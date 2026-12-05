@@ -350,6 +350,27 @@ jobs:
               else
                 echo "auditctl not installed"
               fi
+              echo "--- Process session / terminal ownership ---"
+              ps -eo pid,ppid,pgid,sid,tpgid,tty,stat,etimes,args --forest | grep -Ei 'PM2|npm|node index[.]js|hasa2' | grep -v grep | tail -n 80 || true
+              BOTPID="$(pm2 pid hasa2 2>/dev/null | head -n 1 || true)"
+              if [[ "$BOTPID" =~ ^[0-9]+$ ]] && [ -d "/proc/$BOTPID" ]; then
+                echo "PM2_MANAGED_PID=$BOTPID"
+                for fd in 0 1 2; do
+                  printf 'fd%s=' "$fd"
+                  readlink "/proc/$BOTPID/fd/$fd" 2>/dev/null || true
+                done
+                echo "--- managed process status fields ---"
+                grep -E '^(Name|State|Pid|PPid|NSpid|SigPnd|ShdPnd|SigBlk|SigIgn|SigCgt):' "/proc/$BOTPID/status" 2>/dev/null || true
+                CHILD="$(pgrep -P "$BOTPID" | head -n 1 || true)"
+                if [[ "$CHILD" =~ ^[0-9]+$ ]] && [ -d "/proc/$CHILD" ]; then
+                  echo "APP_CHILD_PID=$CHILD"
+                  ps -o pid,ppid,pgid,sid,tpgid,tty,stat,etimes,args -p "$CHILD" || true
+                  for fd in 0 1 2; do
+                    printf 'child_fd%s=' "$fd"
+                    readlink "/proc/$CHILD/fd/$fd" 2>/dev/null || true
+                  done
+                fi
+              fi
               echo "--- System reboot / OOM evidence ---"
               (journalctl -k --no-pager 2>/dev/null | grep -Ei 'out of memory|oom-kill|killed process' | tail -n 25 || true)
               (last -x 2>/dev/null | head -n 12 || true)
