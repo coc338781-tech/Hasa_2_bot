@@ -63,18 +63,30 @@ if (!pairingSocketSource.includes(pairingPatchMarker)) {
   if (queryCall === originalCall || !queryCall.includes("content: '0'")) {
     throw new Error('Expected rc14 companion_hello/nonce payload not found; pairing patch not applied')
   }
+  // Do not persist the provisional JID before the server confirms companion_hello.
+  const emitBeforeRequest = method.lastIndexOf("ev.emit('creds.update', authState.creds)", sendStart)
+  if (emitBeforeRequest < 0) {
+    throw new Error('Could not locate provisional creds.update emission; pairing patch not applied')
+  }
+  method = method.slice(0, emitBeforeRequest) + method.slice(emitBeforeRequest + "ev.emit('creds.update', authState.creds)".length)
   const guardedCall = `try {
-\t\t\t${queryCall}
+\t\t\tconst pairingResponse = await query({
+${queryCall.slice(queryCall.indexOf('{') + 1, -2)}
+\t\t\t})
+\t\t\tconst pairingReg = getBinaryNodeChild(pairingResponse, 'link_code_companion_reg')
+\t\t\tconst pairingRef = pairingReg && getBinaryNodeChild(pairingReg, 'link_code_pairing_ref')
+\t\t\tif (!pairingRef) throw new Error('WhatsApp did not confirm companion_hello; pairing reference missing')
 \t\t} catch (error) {
 \t\t\tdelete authState.creds.me
 \t\t\tdelete authState.creds.pairingCode
+\t\t\tev.emit('creds.update', authState.creds)
 \t\t\tthrow error
 \t\t}`
   method = method.slice(0, sendStart) + guardedCall + method.slice(callEnd + 2)
   method = method.replace("content: '0'", 'content: Buffer.from([0])')
   method = method.replace(
     'return authState.creds.pairingCode',
-    "ev.emit('creds.update', authState.creds) // " + pairingPatchMarker + "\\n\t\treturn authState.creds.pairingCode"
+    "ev.emit('creds.update', authState.creds) // " + pairingPatchMarker + "\n\t\treturn authState.creds.pairingCode"
   )
   if (!method.includes(pairingPatchMarker) || !method.includes('await query({') ||
       !method.includes('content: Buffer.from([0])') ||
