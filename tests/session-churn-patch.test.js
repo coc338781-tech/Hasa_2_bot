@@ -69,10 +69,10 @@ test('short WhatsApp open/close flaps do not reset reconnect backoff', () => {
 })
 
 
-test('Baileys rc14 uses an Android phone browser identity for View Once media', () => {
+test('Pairing uses the known-good Ubuntu Chrome web browser identity', () => {
   const index = fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8')
-  assert.ok(index.includes('browser: Browsers.android("13"),'))
-  assert.ok(!index.includes('browser: Browsers.macOS("Chrome"),'))
+  assert.ok(index.includes('browser: Browsers.ubuntu("Chrome"),'))
+  assert.ok(!index.includes('browser: Browsers.android("13"),'))
 })
 
 test('connection lifecycle logs include timestamps for root-cause diagnosis', () => {
