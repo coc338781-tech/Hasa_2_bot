@@ -71,7 +71,7 @@ test('short WhatsApp open/close flaps do not reset reconnect backoff', () => {
 
 test('Pairing uses Android companion identity so WhatsApp delivers View Once media', () => {
   const index = fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8')
-  assert.ok(index.includes('browser: Browsers.android("13"),'))
+  assert.ok(index.includes('browser: Browsers.android("Chrome"),'))
   assert.ok(!index.includes('browser: Browsers.ubuntu("Chrome"),'))
 })
 
