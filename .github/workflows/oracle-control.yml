@@ -390,6 +390,10 @@ jobs:
                   find "$d" -maxdepth 3 -type f 2>/dev/null | grep -Ei 'watch|supervis|restart|hasa|bot|pm2|oracle' | head -n 100 || true
                 fi
               done
+              echo "--- Audit subsystem status and recorded Hasa2 signal events ---"
+              sudo -n auditctl -s 2>&1 || true
+              sudo -n ausearch -k hasa2_sigsys -ts today -i 2>&1 | tail -n 160 || true
+              sudo -n ausearch -k hasa2_sigint -ts today -i 2>&1 | tail -n 80 || true
               echo "--- System reboot / OOM evidence ---"
               (journalctl -k --no-pager 2>/dev/null | grep -Ei 'out of memory|oom-kill|killed process' | tail -n 25 || true)
               (last -x 2>/dev/null | head -n 12 || true)
