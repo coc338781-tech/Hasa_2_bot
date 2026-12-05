@@ -29,6 +29,65 @@ if (packageJson.version !== '7.0.0-rc14') {
   throw new Error(`Refusing to patch unexpected Baileys version: ${packageJson.version}`)
 }
 
+/**
+ * Hasa pairing-code protocol correction for WhatsApp's current companion flow.
+ * Upstream rc14 sends companion_hello fire-and-forget and encodes nonce as the
+ * UTF-8 character "0". The server can reject that IQ while rc14 still returns
+ * a plausible-looking code. Use the tracked IQ query, encode nonce as one zero
+ * byte, and persist the pending identity only after the server accepts it.
+ */
+const pairingSocketFile = join(libDir, 'Socket', 'socket.js')
+if (!fs.existsSync(pairingSocketFile)) {
+  throw new Error('Baileys socket module not found: ' + pairingSocketFile)
+}
+let pairingSocketSource = fs.readFileSync(pairingSocketFile, 'utf8')
+const pairingPatchMarker = 'HASA_PAIRING_CODE_IQ_ACK_PATCH'
+if (!pairingSocketSource.includes(pairingPatchMarker)) {
+  const methodStart = pairingSocketSource.indexOf('const requestPairingCode = async (')
+  const methodEnd = pairingSocketSource.indexOf('async function generatePairingKey()', methodStart)
+  if (methodStart < 0 || methodEnd < 0) {
+    throw new Error('Could not locate Baileys requestPairingCode implementation; pairing patch not applied')
+  }
+  let method = pairingSocketSource.slice(methodStart, methodEnd)
+  const sendStart = method.indexOf('await sendNode({')
+  const returnPos = method.indexOf('return authState.creds.pairingCode')
+  if (sendStart < 0 || returnPos < 0 || method.indexOf('await query({') >= 0) {
+    throw new Error('Unexpected Baileys pairing method shape; pairing patch not applied')
+  }
+  const callEnd = method.lastIndexOf('})', returnPos)
+  if (callEnd < sendStart) {
+    throw new Error('Could not locate companion_hello IQ boundary; pairing patch not applied')
+  }
+  const originalCall = method.slice(sendStart, callEnd + 2)
+  const queryCall = originalCall.replace('await sendNode({', 'await query({')
+  if (queryCall === originalCall || !queryCall.includes("content: '0'")) {
+    throw new Error('Expected rc14 companion_hello/nonce payload not found; pairing patch not applied')
+  }
+  const guardedCall = `try {
+\t\t\t${queryCall}
+\t\t} catch (error) {
+\t\t\tdelete authState.creds.me
+\t\t\tdelete authState.creds.pairingCode
+\t\t\tthrow error
+\t\t}`
+  method = method.slice(0, sendStart) + guardedCall + method.slice(callEnd + 2)
+  method = method.replace("content: '0'", 'content: Buffer.from([0])')
+  method = method.replace(
+    'return authState.creds.pairingCode',
+    "ev.emit('creds.update', authState.creds) // " + pairingPatchMarker + "\\n\t\treturn authState.creds.pairingCode"
+  )
+  if (!method.includes(pairingPatchMarker) || !method.includes('await query({') ||
+      !method.includes('content: Buffer.from([0])') ||
+      !method.includes('delete authState.creds.me')) {
+    throw new Error('Baileys pairing-code patch verification failed; no file written')
+  }
+  pairingSocketSource = pairingSocketSource.slice(0, methodStart) + method + pairingSocketSource.slice(methodEnd)
+  fs.writeFileSync(pairingSocketFile, pairingSocketSource)
+  console.log('Applied Baileys rc14 pairing-code IQ/nonce validation patch.')
+} else {
+  console.log('Baileys pairing-code IQ/nonce validation patch already applied.')
+}
+
 // Fix LID/PN address mismatch on incoming encrypted messages.
 const decryptFile = join(libDir, 'Utils', 'decode-wa-message.js')
 if (!fs.existsSync(decryptFile)) {
