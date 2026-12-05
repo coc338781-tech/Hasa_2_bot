@@ -785,9 +785,12 @@ jobs:
               s = s[:line_end] + insert + s[line_end:]
 
           old_allow = r"""  UNEXPECTED="$(printf '%s\n' "$UNTRACKED" | grep -Ev '^(bot_logo[.]jpg|package-lock[.]json)$' || true)"""
-          new_allow = r"""  UNEXPECTED="$(printf '%s\n' "$UNTRACKED" | grep -Ev '^(bot_logo[.]jpg|package-lock[.]json|plugins/ai[.]js[.]backup-[0-9]{8}-[0-9]{6})$' || true)"""
+          previous_allow = r"""  UNEXPECTED="$(printf '%s\n' "$UNTRACKED" | grep -Ev '^(bot_logo[.]jpg|package-lock[.]json|plugins/ai[.]js[.]backup-[0-9]{8}-[0-9]{6})$' || true)"""
+          new_allow = r"""  UNEXPECTED="$(printf '%s\n' "$UNTRACKED" | grep -Ev '^(bot_logo[.]jpg|package-lock[.]json|plugins/ai[.]js[.]backup-[0-9]{8}-[0-9]{6}|auth_info[.]rejected-[0-9]{8}-[0-9]{6}(/.*)?)$' || true)"""
           if old_allow in s:
               s = s.replace(old_allow, new_allow, 1)
+          elif previous_allow in s:
+              s = s.replace(previous_allow, new_allow, 1)
           elif new_allow not in s:
               raise SystemExit("Untracked backup allowlist not found; no changes made.")
 
