@@ -1,4 +1,4 @@
 {
-  "action": "status",
-  "request_id": "hasa-final-deploy-status-20261205-22"
+  "action": "logs",
+  "request_id": "hasa-wsready-logcheck-20261205-23"
 }
