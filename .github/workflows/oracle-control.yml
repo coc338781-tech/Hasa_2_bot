@@ -32,7 +32,7 @@ jobs:
           set -euo pipefail
           ACTION="$(jq -r '.action // empty' .github/oracle-control/request.json)"
           REQUEST_ID="$(jq -r '.request_id // empty' .github/oracle-control/request.json)"
-          case "$ACTION" in status|agent-audit|video-studio-preflight|video-studio-install-font|logs|connection-audit|auth-audit|restart|sshd-restart|oracle-agent-restart|rollback|remove-old|inspect-changes|inspect-index-diff|runtime-audit|inspect-guard-script|inspect-downloader-diff|checkpoint-downloader|patch-deploy-guard|deploy|restore-start|backup-restore-test|crash-audit|pm2-event-audit|access-audit|repair-pm2-startup|disable-unsupported-diagnostics|xvdl-diagnose|dnf-cache-audit|dnf-cache-mitigate|scheduler-audit|remove-stale-cron|inspect-baileys-source|relink-preflight|auth-backup) ;; *) echo "Rejected operation"; exit 1 ;; esac
+          case "$ACTION" in pairing-code|status|agent-audit|video-studio-preflight|video-studio-install-font|logs|connection-audit|auth-audit|restart|sshd-restart|oracle-agent-restart|rollback|remove-old|inspect-changes|inspect-index-diff|runtime-audit|inspect-guard-script|inspect-downloader-diff|checkpoint-downloader|patch-deploy-guard|deploy|restore-start|backup-restore-test|crash-audit|pm2-event-audit|access-audit|repair-pm2-startup|disable-unsupported-diagnostics|xvdl-diagnose|dnf-cache-audit|dnf-cache-mitigate|scheduler-audit|remove-stale-cron|inspect-baileys-source|relink-preflight|auth-backup) ;; *) echo "Rejected operation"; exit 1 ;; esac
           [[ "$REQUEST_ID" =~ ^[A-Za-z0-9-]{1,64}$ ]]
           test -n "$SSH_PRIVATE_KEY"
           test -n "$SSH_HOST"
@@ -937,10 +937,47 @@ jobs:
               pm2 save
               print_status
               ;;
-            restart)
+            pairing-code)
+              echo "One-time WhatsApp relink code request; auth files are preserved."
+              REGISTERED="$(node -e 'try{process.stdout.write(require("./auth_info/creds.json").registered?"yes":"no")}catch{process.stdout.write("no")}')"
+              if [ "$REGISTERED" = "yes" ]; then
+                echo "STOP: current auth reports registered=yes; refusing to issue a new pairing code."
+                exit 2
+              fi
+              PHONE="$(sed -n 's/^BOT_PHONE_NUMBER=//p' .env | tail -n 1 | tr -d '\r\"' | tr -cd '0-9')"
+              if ! [[ "$PHONE" =~ ^[1-9][0-9]{7,14}$ ]]; then
+                echo "STOP: BOT_PHONE_NUMBER in .env is missing or invalid; no restart performed."
+                exit 3
+              fi
+              OUT="$HOME/.pm2/logs/hasa2-out.log"
+              ERR="$HOME/.pm2/logs/hasa2-error.log"
+              OUT_START="$(wc -l < "$OUT" 2>/dev/null || echo 0)"
+              ERR_START="$(wc -l < "$ERR" 2>/dev/null || echo 0)"
+              echo "Phone configuration: valid (number hidden)"
+              echo "Restarting only hasa2 to request a fresh pairing code; auth_info remains untouched."
               pm2 restart hasa2 --update-env
-              sleep 6
-              print_status
+              CODE=""
+              for n in $(seq 1 30); do
+                sleep 2
+                CODE="$(tail -n +$((OUT_START+1)) "$OUT" 2>/dev/null | grep -Eo 'PAIRING CODE: [0-9]{4}-[0-9]{4}' | tail -n 1 | sed 's/PAIRING CODE: //')"
+                [ -n "$CODE" ] && break
+                if grep -q 'Pairing code error:' <(tail -n +$((ERR_START+1)) "$ERR" 2>/dev/null); then
+                  echo "PAIRING_CODE_REQUEST_FAILED"
+                  tail -n +$((ERR_START+1)) "$ERR" | grep -E 'Pairing code error:|websocket did not open' | tail -n 3
+                  exit 4
+                fi
+              done
+              if [ -n "$CODE" ]; then
+                echo "FRESH_PAIRING_CODE=$CODE"
+                echo "Enter it immediately in WhatsApp > Linked devices > Link a device > Link with phone number instead."
+                echo "AUTH_FILES_CHANGED=NO"
+                print_status
+              else
+                echo "PAIRING_CODE_NOT_EMITTED_WITHIN_60_SECONDS"
+                tail -n +$((OUT_START+1)) "$OUT" 2>/dev/null | grep -Ei 'connecting|connection closed|PAIRING CODE|connected' | tail -n 15 || true
+                tail -n +$((ERR_START+1)) "$ERR" 2>/dev/null | grep -Ei 'pairing|websocket|401|error' | tail -n 15 || true
+                exit 5
+              fi
               ;;
             remove-old)
               # Only remove the known legacy PM2 app; refuse if its script path differs.
