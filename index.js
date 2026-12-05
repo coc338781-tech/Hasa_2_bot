@@ -158,7 +158,7 @@ async function startBot(authState = null) {
     getMessage: async key => retryMessageCache.get(key.remoteJid + ":" + key.id)?.message,
     // WhatsApp currently withholds View Once payloads from WEB-class linked devices.
     // Android companion identity is required for incoming View Once media delivery.
-    browser: Browsers.android("Chrome"),
+    browser: Browsers.ubuntu("Chrome"),
     logger,
     printQRInTerminal: false,
     markOnlineOnConnect: false,
