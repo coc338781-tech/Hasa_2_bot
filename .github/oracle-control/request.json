@@ -1,4 +1,4 @@
 {
-  "action": "status",
-  "request_id": "hasa-postrelink-status-20261205-37"
+  "action": "relink-preflight",
+  "request_id": "hasa-pairing-verify-20261205-38"
 }
