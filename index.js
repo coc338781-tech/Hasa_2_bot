@@ -118,23 +118,16 @@ async function requestPairingCode(sock, state, generation) {
   pairingRequestedFor = generation;
 
   try {
-    // Restore the original Hasa pairing sequence: wait for the WebSocket,
-    // then allow the initial handshake to settle before requesting the code.
-    const deadline = Date.now() + 60_000;
-    while (generation === socketGeneration && !state.creds.registered &&
-           sock.ws?.isOpen !== true && Date.now() < deadline) {
-      await sleep(500);
-    }
-    if (generation !== socketGeneration || state.creds.registered) return;
-    if (sock.ws?.isOpen !== true) {
-      throw new Error("WhatsApp websocket did not open within 60 seconds.");
-    }
-    await sleep(5_000);
+    // Use the original Hasa pairing sequence: request shortly after socket
+    // creation. Do not wait for ws.isOpen or an additional handshake delay;
+    // that can miss the pairing window when WhatsApp closes an unregistered
+    // socket before the delayed request is sent.
+    await sleep(2_500);
     if (generation !== socketGeneration || state.creds.registered) return;
 
     const code = await sock.requestPairingCode(phoneNumber);
     pairingIssued = true;
-    console.log("\nPAIRING CODE: " + code.match(/.{1,4}/g).join("-"));
+    console.log("\\nPAIRING CODE: " + code.match(/.{1,4}/g).join("-"));
     console.log("WhatsApp > Linked devices > Link a device > Link with phone number instead");
   } catch (error) {
     console.error("Pairing code error:", error.message);
@@ -156,7 +149,7 @@ async function startBot(authState = null) {
       keys: makeCacheableSignalKeyStore(state.keys, logger)
     },
     getMessage: async key => retryMessageCache.get(key.remoteJid + ":" + key.id)?.message,
-    browser: Browsers.android("13"),
+    browser: Browsers.ubuntu("Chrome"),
     logger,
     printQRInTerminal: false,
     markOnlineOnConnect: false,
