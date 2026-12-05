@@ -32,7 +32,7 @@ jobs:
           set -euo pipefail
           ACTION="$(jq -r '.action // empty' .github/oracle-control/request.json)"
           REQUEST_ID="$(jq -r '.request_id // empty' .github/oracle-control/request.json)"
-          case "$ACTION" in fresh-relink|pairing-code|status|agent-audit|video-studio-preflight|video-studio-install-font|logs|connection-audit|auth-audit|restart|sshd-restart|oracle-agent-restart|rollback|remove-old|inspect-changes|inspect-index-diff|runtime-audit|inspect-guard-script|inspect-downloader-diff|checkpoint-downloader|patch-deploy-guard|deploy|restore-start|backup-restore-test|crash-audit|pm2-event-audit|access-audit|repair-pm2-startup|disable-unsupported-diagnostics|xvdl-diagnose|dnf-cache-audit|dnf-cache-mitigate|scheduler-audit|remove-stale-cron|inspect-baileys-source|relink-preflight|auth-backup) ;; *) echo "Rejected operation"; exit 1 ;; esac
+          case "$ACTION" in fresh-relink|pairing-code|status|agent-audit|video-studio-preflight|video-studio-install-font|logs|connection-audit|auth-audit|restart|sshd-restart|oracle-agent-restart|rollback|remove-old|inspect-changes|inspect-index-diff|runtime-audit|inspect-guard-script|inspect-downloader-diff|checkpoint-downloader|patch-deploy-guard|deploy|restore-start|backup-restore-test|crash-audit|pm2-event-audit|pm2-direct-node|access-audit|repair-pm2-startup|disable-unsupported-diagnostics|xvdl-diagnose|dnf-cache-audit|dnf-cache-mitigate|scheduler-audit|remove-stale-cron|inspect-baileys-source|relink-preflight|auth-backup) ;; *) echo "Rejected operation"; exit 1 ;; esac
           [[ "$REQUEST_ID" =~ ^[A-Za-z0-9-]{1,64}$ ]]
           test -n "$SSH_PRIVATE_KEY"
           test -n "$SSH_HOST"
@@ -1005,6 +1005,50 @@ jobs:
               sleep 6
               pm2 jlist | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{const p=JSON.parse(s).find(x=>x.name==="hasa-oracle-agent");console.log("hasa-oracle-agent="+(p?.pm2_env?.status||"NOT FOUND"));if(!p||p.pm2_env?.status!=="online")process.exit(2);});'
               pm2 save
+              print_status
+              ;;
+            pm2-direct-node)
+              echo "Switch only hasa2 from npm wrapper to direct Node execution; auth files untouched."
+              mkdir -p "$BACKUPS"
+              chmod 700 "$BACKUPS"
+              STAMP="$(date +%Y%m%d-%H%M%S)"
+              PM2_BACKUP="$BACKUPS/hasa2-pm2-before-direct-node-$STAMP.json"
+              DUMP_BACKUP="$BACKUPS/hasa2-dump-before-direct-node-$STAMP.pm2"
+              pm2 jlist > "$PM2_BACKUP"
+              chmod 600 "$PM2_BACKUP"
+              if [ -s "$HOME/.pm2/dump.pm2" ]; then
+                cp -p "$HOME/.pm2/dump.pm2" "$DUMP_BACKUP"
+                chmod 600 "$DUMP_BACKUP"
+              fi
+              echo "PM2 metadata backup: $PM2_BACKUP"
+              echo "Auth state and .env were not changed."
+              pm2 delete hasa2
+              if ! pm2 start "$APP/index.js" --name hasa2 --cwd "$APP" --interpreter /usr/local/bin/node --max-memory-restart 350M --restart-delay 3000; then
+                echo "Direct Node start failed; restoring npm wrapper."
+                pm2 delete hasa2 >/dev/null 2>&1 || true
+                pm2 start npm --name hasa2 --cwd "$APP" -- start
+                pm2 save
+                exit 4
+              fi
+              sleep 4
+              pm2 describe hasa2 | grep -Ei 'status|script path|exec cwd|pid|restarts|uptime|memory'
+              pm2 save
+              BEFORE="$(pm2 jlist | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{const p=JSON.parse(s).find(x=>x.name==="hasa2");process.stdout.write(String(p?.pm2_env?.restart_time??-1));});')"
+              sleep 25
+              AFTER="$(pm2 jlist | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{const p=JSON.parse(s).find(x=>x.name==="hasa2");process.stdout.write(String(p?.pm2_env?.restart_time??-1));});')"
+              UPTIME="$(pm2 jlist | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{const p=JSON.parse(s).find(x=>x.name==="hasa2");process.stdout.write(String(p?.pm2_env?.pm_uptime?Math.floor((Date.now()-p.pm2_env.pm_uptime)/1000):0));});')"
+              echo "DIRECT_NODE_RESTARTS_BEFORE=$BEFORE"
+              echo "DIRECT_NODE_RESTARTS_AFTER=$AFTER"
+              echo "DIRECT_NODE_UPTIME_SECONDS=$UPTIME"
+              if [ "$AFTER" -gt "$BEFORE" ] || [ "$UPTIME" -lt 20 ]; then
+                echo "Direct Node did not stop the restart loop; restoring npm wrapper."
+                pm2 delete hasa2 >/dev/null 2>&1 || true
+                pm2 start npm --name hasa2 --cwd "$APP" -- start
+                pm2 save
+                print_status
+                exit 5
+              fi
+              echo "DIRECT_NODE_STABLE_FOR_25_SECONDS=YES"
               print_status
               ;;
             fresh-relink)
