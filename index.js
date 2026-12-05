@@ -118,13 +118,20 @@ async function requestPairingCode(sock, state, generation) {
   pairingRequestedFor = generation;
 
   try {
-    // Use the original Hasa pairing sequence: request shortly after socket
-    // creation. Do not wait for ws.isOpen or an additional handshake delay;
-    // that can miss the pairing window when WhatsApp closes an unregistered
-    // socket before the delayed request is sent.
-    await sleep(2_500);
+    // Wait for the actual WebSocket open state, but do not add the old
+    // post-open five-second delay. Sending before ws.isOpen throws
+    // "Connection Closed" and never produces a pairing code.
+    const deadline = Date.now() + 20_000;
+    while (!sock.ws?.isOpen && Date.now() < deadline) {
+      if (generation !== socketGeneration || state.creds.registered) return;
+      await sleep(200);
+    }
     if (generation !== socketGeneration || state.creds.registered) return;
+    if (!sock.ws?.isOpen) {
+      throw new Error("WebSocket did not open before the pairing request");
+    }
 
+    console.log("WhatsApp pairing socket ready; requesting code.");
     const code = await sock.requestPairingCode(phoneNumber);
     pairingIssued = true;
     console.log("\\nPAIRING CODE: " + code.match(/.{1,4}/g).join("-"));
