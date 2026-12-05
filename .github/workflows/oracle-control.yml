@@ -1080,7 +1080,7 @@ jobs:
               CODE=""
               for n in $(seq 1 45); do
                 sleep 2
-                CODE="$({ tail -n +$((OUT_START+1)) "$OUT" 2>/dev/null; tail -n +$((ERR_START+1)) "$ERR" 2>/dev/null; } | grep -Eo 'PAIRING CODE: [0-9]{4}-[0-9]{4}' | tail -n 1 | sed 's/PAIRING CODE: //' || true)"
+                CODE="$({ tail -n +$((OUT_START+1)) "$OUT" 2>/dev/null; tail -n +$((ERR_START+1)) "$ERR" 2>/dev/null; } | grep -Eo 'PAIRING CODE: [A-Z0-9]{4}-[A-Z0-9]{4}' | tail -n 1 | sed 's/PAIRING CODE: //' || true)"
                 [ -n "$CODE" ] && break
                 if grep -q 'Pairing code error:' <(tail -n +$((ERR_START+1)) "$ERR" 2>/dev/null); then
                   tail -n +$((ERR_START+1)) "$ERR" | grep -E 'Pairing code error:|websocket did not open' | tail -n 5 || true
@@ -1120,7 +1120,7 @@ jobs:
               CODE=""
               for n in $(seq 1 30); do
                 sleep 2
-                CODE="$({ tail -n +$((OUT_START+1)) "$OUT" 2>/dev/null; tail -n +$((ERR_START+1)) "$ERR" 2>/dev/null; } | grep -Eo 'PAIRING CODE: [0-9]{4}-[0-9]{4}' | tail -n 1 | sed 's/PAIRING CODE: //' || true)"
+                CODE="$({ tail -n +$((OUT_START+1)) "$OUT" 2>/dev/null; tail -n +$((ERR_START+1)) "$ERR" 2>/dev/null; } | grep -Eo 'PAIRING CODE: [A-Z0-9]{4}-[A-Z0-9]{4}' | tail -n 1 | sed 's/PAIRING CODE: //' || true)"
                 [ -n "$CODE" ] && break
                 if grep -q 'Pairing code error:' <(tail -n +$((ERR_START+1)) "$ERR" 2>/dev/null); then
                   echo "PAIRING_CODE_REQUEST_FAILED"
