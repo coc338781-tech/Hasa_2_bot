@@ -1065,7 +1065,7 @@ jobs:
               ARCHIVE="$BACKUPS/hasa2-whatsapp-auth-$STAMP.tar.gz"
               tar -czf "$ARCHIVE" -C "$APP" auth_info
               chmod 600 "$ARCHIVE"
-              tar -tzf "$ARCHIVE" | grep -q '^auth_info/creds.json$'
+              tar -tzf "$ARCHIVE" | awk '$0 == "auth_info/creds.json" { found=1 } END { exit !found }'
               echo "AUTH_BACKUP_VERIFIED=YES"
               sha256sum "$ARCHIVE"
               OLD_AUTH="$APP/auth_info.rejected-$STAMP"
