@@ -1,4 +1,4 @@
 {
-  "action": "status",
-  "request_id": "hasa-stability-check-20261205-29"
+  "action": "pm2-event-audit",
+  "request_id": "hasa-systemd-audit-20261205-30"
 }
