@@ -32,7 +32,7 @@ jobs:
           set -euo pipefail
           ACTION="$(jq -r '.action // empty' .github/oracle-control/request.json)"
           REQUEST_ID="$(jq -r '.request_id // empty' .github/oracle-control/request.json)"
-          case "$ACTION" in fresh-relink|pairing-code|status|agent-audit|video-studio-preflight|video-studio-install-font|logs|connection-audit|auth-audit|restart|sshd-restart|oracle-agent-restart|rollback|remove-old|inspect-changes|inspect-index-diff|runtime-audit|inspect-guard-script|inspect-downloader-diff|checkpoint-downloader|patch-deploy-guard|deploy|restore-start|backup-restore-test|crash-audit|pm2-event-audit|pm2-direct-node|access-audit|repair-pm2-startup|disable-unsupported-diagnostics|xvdl-diagnose|dnf-cache-audit|dnf-cache-mitigate|scheduler-audit|remove-stale-cron|inspect-baileys-source|relink-preflight|auth-backup) ;; *) echo "Rejected operation"; exit 1 ;; esac
+          case "$ACTION" in restore-auth|fresh-relink|pairing-code|status|agent-audit|video-studio-preflight|video-studio-install-font|logs|connection-audit|auth-audit|restart|sshd-restart|oracle-agent-restart|rollback|remove-old|inspect-changes|inspect-index-diff|runtime-audit|inspect-guard-script|inspect-downloader-diff|checkpoint-downloader|patch-deploy-guard|deploy|restore-start|backup-restore-test|crash-audit|pm2-event-audit|pm2-direct-node|access-audit|repair-pm2-startup|disable-unsupported-diagnostics|xvdl-diagnose|dnf-cache-audit|dnf-cache-mitigate|scheduler-audit|remove-stale-cron|inspect-baileys-source|relink-preflight|auth-backup) ;; *) echo "Rejected operation"; exit 1 ;; esac
           [[ "$REQUEST_ID" =~ ^[A-Za-z0-9-]{1,64}$ ]]
           test -n "$SSH_PRIVATE_KEY"
           test -n "$SSH_HOST"
@@ -1050,6 +1050,44 @@ jobs:
               fi
               echo "DIRECT_NODE_STABLE_FOR_25_SECONDS=YES"
               print_status
+              ;;
+            restore-auth)
+              echo "Restoring the verified Chrome Ubuntu WhatsApp session from its protected backup."
+              ARCHIVE="$BACKUPS/hasa2-whatsapp-auth-20261205-111241.tar.gz"
+              EXPECTED_SHA="9388a69f8b704502f6b8d1a8a179c0dc552a201e318ae2eb2e01bf6664603a70"
+              test -s "$ARCHIVE"
+              ACTUAL_SHA="$(sha256sum "$ARCHIVE" | awk '{print $1}')"
+              test "$ACTUAL_SHA" = "$EXPECTED_SHA"
+              TMP="$(mktemp -d "/tmp/hasa2-auth-restore-$REQUEST_ID.XXXXXX")"
+              chmod 700 "$TMP"
+              trap 'rm -rf -- "$TMP"' EXIT
+              tar -tzf "$ARCHIVE" > "$TMP/archive.list"
+              awk '
+                BEGIN { found=0; bad=0 }
+                $0 == "auth_info/creds.json" { found=1 }
+                $0 !~ /^auth_info(\/|$)/ || $0 ~ /(^|\/)\.\.(\/|$)/ { bad=1 }
+                END { exit !(found && !bad) }
+              ' "$TMP/archive.list"
+              tar -xzf "$ARCHIVE" -C "$TMP" --no-same-owner --no-same-permissions
+              node -e 'const c=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if(c.registered!==true) process.exit(2); console.log("BACKUP_SESSION_REGISTERED=YES")' "$TMP/auth_info/creds.json"
+              STAMP="$(date +%Y%m%d-%H%M%S)"
+              if [ -d "$APP/auth_info" ]; then
+                tar -czf "$BACKUPS/hasa2-whatsapp-auth-before-restore-$STAMP.tar.gz" -C "$APP" auth_info
+                chmod 600 "$BACKUPS/hasa2-whatsapp-auth-before-restore-$STAMP.tar.gz"
+                mv "$APP/auth_info" "$APP/auth_info.before-restore-$STAMP"
+              fi
+              mv "$TMP/auth_info" "$APP/auth_info"
+              chmod -R go-rwx "$APP/auth_info"
+              echo "RESTORED_AUTH_ARCHIVE_SHA256=$ACTUAL_SHA"
+              echo "RESTORED_AUTH_BACKUP=hasa2-whatsapp-auth-20261205-111241.tar.gz"
+              pm2 restart hasa2 --update-env
+              sleep 12
+              REGISTERED="$(node -e 'try{process.stdout.write(require("./auth_info/creds.json").registered?"yes":"no")}catch{process.stdout.write("no")}')"
+              echo "WHATSAPP_SESSION_REGISTERED=$REGISTERED"
+              test "$REGISTERED" = "yes"
+              print_status
+              pm2 save
+              echo "AUTH_RESTORE_SUCCESS=YES"
               ;;
             fresh-relink)
               echo "Fresh WhatsApp relink with protected old-auth backup."
