@@ -235,9 +235,9 @@ async function startBot(authState = null) {
     }
   });
 
-  // Arm pairing independently of connection.update first event; a rejected
-  // handshake may emit only "close" before any "connecting"/"qr" update.
-  if (!state.creds.registered) void requestPairingCode(sock, state, generation);
+  // Pairing codes must be requested only after WhatsApp sends pair-device refs
+  // and emits the QR update. Requesting earlier can create a code before the
+  // server has accepted/initialized the pairing registration.
 
   sock.ev.on("messaging-history.set", async ({ messages }) => {
     await captureStatusMessages(messages, sock);
