@@ -171,8 +171,8 @@ async function startBot(authState = null) {
     }
     return sent;
   };
-  await plugins?.onConnection?.(sock, config);
-
+  // Attach socket listeners immediately; plugin hooks may be async and must not
+  // delay the initial `connecting` event used by the pairing-code flow.
   sock.ev.on("creds.update", saveCreds);
   sock.ev.on("connection.update", ({ connection, qr, lastDisconnect }) => {
     if (generation !== socketGeneration) return;
