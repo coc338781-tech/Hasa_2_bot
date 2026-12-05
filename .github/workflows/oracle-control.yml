@@ -332,14 +332,17 @@ jobs:
                 echo "auditctl=$(command -v auditctl)"
                 echo "auditd_state=$(systemctl is-active auditd 2>/dev/null || true)"
                 if sudo -n auditctl -s >/dev/null 2>&1; then
-                  sudo -n auditctl -a always,exit -F arch=b64 -S kill -S tkill -S tgkill -F a1=2 -k hasa2_sigint 2>&1 || true
+                  sudo -n auditctl -a always,exit -F arch=b64 -S kill -S tkill -S tgkill -S pidfd_send_signal -S rt_sigqueueinfo -S rt_tgsigqueueinfo -k hasa2_sigsys 2>&1
+                  echo "SIGSYS_RULE_INSTALLED"
+                  sudo -n auditctl -l 2>/dev/null | grep hasa2_sigsys || true
                   sleep 25
                   if command -v ausearch >/dev/null 2>&1; then
-                    sudo -n ausearch -k hasa2_sigint -ts recent -i 2>/dev/null | tail -n 120 || true
+                    echo "--- Captured signal syscalls (sender PID/PPID/comm/exe and args) ---"
+                    sudo -n ausearch -k hasa2_sigsys -ts recent -i 2>&1 | tail -n 160 || true
                   else
                     echo "ausearch not installed"
                   fi
-                  sudo -n auditctl -d always,exit -F arch=b64 -S kill -S tkill -S tgkill -F a1=2 -k hasa2_sigint 2>&1 || true
+                  sudo -n auditctl -d always,exit -F arch=b64 -S kill -S tkill -S tgkill -S pidfd_send_signal -S rt_sigqueueinfo -S rt_tgsigqueueinfo -k hasa2_sigsys 2>&1 || true
                 else
                   echo "auditctl not permitted through passwordless sudo; no audit rule installed"
                   sudo -n -l 2>&1 | grep -Ei 'auditctl|ausearch|systemctl' | tail -n 20 || true
