@@ -327,6 +327,26 @@ jobs:
               fi
               echo "--- PM2 process describe ---"
               pm2 describe hasa2 2>&1 | grep -Ei 'status|script path|exec cwd|pid|restarts|unstable|exit code|created at|uptime|memory|error' | tail -n 35 || true
+              echo "--- SIGINT sender trace (temporary audit rule) ---"
+              if command -v auditctl >/dev/null 2>&1; then
+                echo "auditctl=$(command -v auditctl)"
+                echo "auditd_state=$(systemctl is-active auditd 2>/dev/null || true)"
+                if sudo -n auditctl -s >/dev/null 2>&1; then
+                  sudo -n auditctl -a always,exit -F arch=b64 -S kill -S tkill -S tgkill -F a1=2 -k hasa2_sigint 2>&1 || true
+                  sleep 25
+                  if command -v ausearch >/dev/null 2>&1; then
+                    sudo -n ausearch -k hasa2_sigint -ts recent -i 2>/dev/null | tail -n 120 || true
+                  else
+                    echo "ausearch not installed"
+                  fi
+                  sudo -n auditctl -d always,exit -F arch=b64 -S kill -S tkill -S tgkill -F a1=2 -k hasa2_sigint 2>&1 || true
+                else
+                  echo "auditctl not permitted through passwordless sudo; no audit rule installed"
+                  sudo -n -l 2>&1 | grep -Ei 'auditctl|ausearch|systemctl' | tail -n 20 || true
+                fi
+              else
+                echo "auditctl not installed"
+              fi
               echo "--- System reboot / OOM evidence ---"
               (journalctl -k --no-pager 2>/dev/null | grep -Ei 'out of memory|oom-kill|killed process' | tail -n 25 || true)
               (last -x 2>/dev/null | head -n 12 || true)
