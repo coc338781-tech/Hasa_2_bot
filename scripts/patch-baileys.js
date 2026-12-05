@@ -68,7 +68,10 @@ if (!pairingSocketSource.includes(pairingPatchMarker)) {
   if (emitBeforeRequest < 0) {
     throw new Error('Could not locate provisional creds.update emission; pairing patch not applied')
   }
-  method = method.slice(0, emitBeforeRequest) + method.slice(emitBeforeRequest + "ev.emit('creds.update', authState.creds)".length)
+  const emitLength = "ev.emit('creds.update', authState.creds)".length
+  method = method.slice(0, emitBeforeRequest) + method.slice(emitBeforeRequest + emitLength)
+  const adjustedSendStart = sendStart - emitLength
+  const adjustedCallEnd = callEnd - emitLength
   const guardedCall = `try {
 \t\t\tconst pairingResponse = await query({
 ${queryCall.slice(queryCall.indexOf('{') + 1, -2)}
@@ -82,7 +85,7 @@ ${queryCall.slice(queryCall.indexOf('{') + 1, -2)}
 \t\t\tev.emit('creds.update', authState.creds)
 \t\t\tthrow error
 \t\t}`
-  method = method.slice(0, sendStart) + guardedCall + method.slice(callEnd + 2)
+  method = method.slice(0, adjustedSendStart) + guardedCall + method.slice(adjustedCallEnd + 2)
   method = method.replace("content: '0'", 'content: Buffer.from([0])')
   method = method.replace(
     'return authState.creds.pairingCode',
