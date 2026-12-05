@@ -156,7 +156,7 @@ async function startBot(authState = null) {
       keys: makeCacheableSignalKeyStore(state.keys, logger)
     },
     getMessage: async key => retryMessageCache.get(key.remoteJid + ":" + key.id)?.message,
-    browser: Browsers.android("13"),
+    browser: Browsers.ubuntu("Chrome"),
     logger,
     printQRInTerminal: false,
     markOnlineOnConnect: false,
@@ -183,7 +183,7 @@ async function startBot(authState = null) {
   sock.ev.on("creds.update", saveCreds);
   sock.ev.on("connection.update", ({ connection, qr, lastDisconnect }) => {
     if (generation !== socketGeneration) return;
-    if ((connection === "connecting" || qr) && !state.creds.registered) {
+    if (qr && !state.creds.registered) {
       void requestPairingCode(sock, state, generation);
     }
     if (connection === "open") {
