@@ -99,3 +99,26 @@ test("finds a status reply synced into the same chat even without fromMe metadat
   ]);
   assert.equal(findStatusForCommand({ message: { conversation: ".sv" } }, cache, "94770000000@s.whatsapp.net"), status);
 });
+
+
+test("recovers Status media embedded in the quoted status reply when cache misses", () => {
+  const reply = {
+    key: { remoteJid: "94770000000@s.whatsapp.net", id: "reply-embedded", fromMe: true },
+    message: {
+      extendedTextMessage: {
+        text: "Nice",
+        contextInfo: {
+          stanzaId: "status-embedded",
+          participant: "94771111111@s.whatsapp.net",
+          quotedMessage: { imageMessage: { caption: "original status" } }
+        }
+      }
+    }
+  };
+  const cache = new Map();
+  const found = findStatusForCommand({ message: { conversation: ".sv" } }, new Map([
+    ["94770000000@s.whatsapp.net:reply-embedded", reply]
+  ]), "94770000000@s.whatsapp.net");
+  assert.equal(found?.key?.id, "status-embedded");
+  assert.equal(findStatusMedia(found)?.[0], "imageMessage");
+});
