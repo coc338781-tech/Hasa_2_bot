@@ -986,6 +986,8 @@ jobs:
               ;;
             deploy)
               echo "Starting guarded Oracle deployment; local AI code will be preserved."
+              # Preserve the protected pre-restore auth backup; exclude it from Git status only.
+              printf '%s\n' 'auth_info.before-restore-*/' >> "$APP/.git/info/exclude"
               SSH_ORIGINAL_COMMAND=deploy /home/opc/bin/hasa2-deploy
               sleep 5
               print_status
