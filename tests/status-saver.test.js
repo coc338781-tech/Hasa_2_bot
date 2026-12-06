@@ -78,3 +78,24 @@ test("detects supported status media", () => {
   assert.equal(findStatusMedia({ message: { videoMessage: {} } })[0], "videoMessage");
   assert.equal(findStatusMedia({ message: { conversation: "text" } }), null);
 });
+
+
+test("does not reject a valid status stanza because PN participant aliases differ", () => {
+  const status = { key: { remoteJid: "status@broadcast", id: "status-pn-lid", participant: "94770000000@s.whatsapp.net" }, message: { imageMessage: {} } };
+  const reply = { key: { remoteJid: "94770000000@s.whatsapp.net", id: "reply-pn-lid", fromMe: true }, message: { extendedTextMessage: { text: "Nice", contextInfo: { stanzaId: "status-pn-lid", participant: "123456789012345@lid" } } } };
+  const cache = new Map([
+    ["status@broadcast:status-pn-lid", status],
+    ["94770000000@s.whatsapp.net:reply-pn-lid", reply]
+  ]);
+  assert.equal(findStatusForCommand({ message: { conversation: ".sv" } }, cache, "94770000000@s.whatsapp.net"), status);
+});
+
+test("finds a status reply synced into the same chat even without fromMe metadata", () => {
+  const status = { key: { remoteJid: "status@broadcast", id: "status-no-fromme", participant: "94770000000@s.whatsapp.net" }, message: { videoMessage: {} } };
+  const reply = { key: { remoteJid: "94770000000@s.whatsapp.net", id: "reply-no-fromme" }, message: { extendedTextMessage: { text: "Nice", contextInfo: { stanzaId: "status-no-fromme", participant: "94770000000@s.whatsapp.net" } } } };
+  const cache = new Map([
+    ["status@broadcast:status-no-fromme", status],
+    ["94770000000@s.whatsapp.net:reply-no-fromme", reply]
+  ]);
+  assert.equal(findStatusForCommand({ message: { conversation: ".sv" } }, cache, "94770000000@s.whatsapp.net"), status);
+});
