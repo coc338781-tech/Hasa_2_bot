@@ -1,5 +1,6 @@
 node_modules/
 auth_info/
+auth_info.before-restore-*/
 subbot_sessions/
 config.json
 .env
