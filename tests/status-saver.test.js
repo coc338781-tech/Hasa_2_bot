@@ -53,6 +53,26 @@ test("finds the newest outgoing status reply in the same chat", () => {
   assert.equal(findStatusForCommand(command, cache, "94770000000@s.whatsapp.net"), status);
 });
 
+test("finds outgoing status reply when chat JID changed to a LID", () => {
+  const status = { key: { remoteJid: "status@broadcast", id: "status-lid", participant: "94770000000@s.whatsapp.net" }, message: { imageMessage: {} } };
+  const reply = { key: { remoteJid: "123456789012345@lid", id: "reply-lid", fromMe: true }, message: { extendedTextMessage: { text: "Nice", contextInfo: { stanzaId: "status-lid", participant: "94770000000@s.whatsapp.net" } } } };
+  const cache = new Map([
+    ["status@broadcast:status-lid", status],
+    ["123456789012345@lid:reply-lid", reply]
+  ]);
+  assert.equal(findStatusForCommand({ message: { conversation: ".sv" } }, cache, "94770000000@s.whatsapp.net"), status);
+});
+
+test("resolves status by message key when cache key is participant-qualified", () => {
+  const status = { key: { remoteJid: "status@broadcast", id: "status-key", participant: "94770000000@s.whatsapp.net" }, message: { videoMessage: {} } };
+  const reply = { key: { remoteJid: "94770000000@s.whatsapp.net", id: "reply-key", fromMe: true }, message: { extendedTextMessage: { text: "Nice", contextInfo: { stanzaId: "status-key", participant: "94770000000@s.whatsapp.net" } } } };
+  const cache = new Map([
+    ["status@broadcast:94770000000@s.whatsapp.net:status-key", status],
+    ["94770000000@s.whatsapp.net:reply-key", reply]
+  ]);
+  assert.equal(findStatusForCommand({ message: { conversation: ".sv" } }, cache, "94770000000@s.whatsapp.net"), status);
+});
+
 test("detects supported status media", () => {
   assert.equal(findStatusMedia({ message: { imageMessage: {} } })[0], "imageMessage");
   assert.equal(findStatusMedia({ message: { videoMessage: {} } })[0], "videoMessage");
